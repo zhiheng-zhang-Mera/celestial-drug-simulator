@@ -1162,6 +1162,8 @@ class RegimenWorkspace(tk.Frame):
         if self.result is None:
             self.status.set('请先分析当前方案。')
             return
+        if not messagebox.askokcancel('导出内容检查', 'JSON 1.1 报告包含完整方案、基线和基因记录、研究说明、结果及证据来源。分享前请检查这些字段。继续保存到本机？', parent=self):
+            return
         path = filedialog.asksaveasfilename(defaultextension='.json',
                                             filetypes=[('JSON', '*.json')])
         if path:

@@ -2,7 +2,9 @@
 import json
 import sqlite3
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import messagebox, ttk, filedialog
+from pathlib import Path
+from src.data_exchange import choose_json
 
 FIELDS = {
     '文献题名': (), '引用信息或标识符': (), '原文定位': (), '关键数据与单位': (),
@@ -102,6 +104,39 @@ def open_literature(parent, db, brief_id):
     notes.bind('<<ListboxSelect>>', select)
     ttk.Checkbutton(win, text='仅显示待处理文献', variable=pending, command=filter_notes).grid(row=0, column=0)
     ttk.Button(win, text='新增文献', command=new).grid(row=len(FIELDS), column=0)
+    def exchange(importing):
+        try:
+            if importing:
+                doc = choose_json(win)
+                if doc is None:
+                    return
+                note = doc.get('note')
+                if doc.get('schema') != 'literature-note/1' or not isinstance(note, dict):
+                    raise ValueError('需要 literature-note/1 文件及 note 对象。')
+                if set(note) - FIELDS.keys() or not all(isinstance(v, str) for v in note.values()):
+                    raise ValueError('摘录含未知字段或非文本值。')
+                if not note.get('文献题名') or not note.get('引用信息或标识符'):
+                    raise ValueError('导入摘录需要题名和引用信息。')
+                if note.get('摘录方式') not in FIELDS['摘录方式']:
+                    raise ValueError('请注明摘录方式。')
+                new()
+                for key, field in inputs.items():
+                    field.set(note.get(key, ''))
+                inputs['复核进度'].set('待人工复核')
+                inputs['复核人'].set('')
+            else:
+                note = {key: field.get().strip() for key, field in inputs.items()}
+                if not note['文献题名'] or not note['引用信息或标识符']:
+                    raise ValueError('导出摘录需要题名和引用信息。')
+                path = filedialog.asksaveasfilename(parent=win, defaultextension='.json', filetypes=[('JSON', '*.json')])
+                if path:
+                    Path(path).write_text(json.dumps({'schema': 'literature-note/1', 'note': note},
+                                                     ensure_ascii=False, indent=2), encoding='utf-8')
+        except (ValueError, OSError, RecursionError) as exc:
+            messagebox.showerror('文献交换失败', str(exc), parent=win)
+
+    ttk.Button(win, text='导入为待复核草稿', command=lambda: exchange(True)).grid(row=len(FIELDS)+1, column=0)
+    ttk.Button(win, text='导出当前摘录', command=lambda: exchange(False)).grid(row=len(FIELDS)+1, column=2)
     ttk.Button(win, text='保存文献记录', command=save).grid(row=len(FIELDS), column=2)
     refresh()
     edit()
