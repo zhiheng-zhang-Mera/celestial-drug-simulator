@@ -3,6 +3,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from src.context import normalize_context
+from src.observation_dialog import edit_observations
 from src import ui_theme as ui
 
 try:
@@ -52,6 +53,13 @@ def edit_context(parent, current, on_save):
     inner = tk.Frame(card, bg=PAPER['surface'], padx=18, pady=16)
     inner.pack(fill='x')
 
+    observations = list(current.get('observations', []))
+    def open_observations():
+        edit_observations(dialog, observations)
+        observation_button.configure(text=f'研究相关生理观察（{len(observations)}）')
+
+    observation_button = ttk.Button(inner, text=f'研究相关生理观察（{len(observations)}）', command=open_observations)
+    observation_button.pack(anchor='w')
     profile = current.get('physiology', {}) or {}
     fields = {}
 
@@ -188,6 +196,8 @@ def edit_context(parent, current, on_save):
                     raise ValueError('每一行基因记录都需要填写基因、结果与来源。')
                 records.append(dict(zip(('gene', 'result', 'source'), parts)))
             candidate = dict(physiology=values, genes=records)
+            if observations:
+                candidate['observations'] = observations
             normalize_context(candidate)
             on_save(candidate)
             dialog.destroy()

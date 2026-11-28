@@ -1,5 +1,6 @@
 """Local context intake; never infers a physiological or genetic PK modifier."""
 import math
+from src.observations import normalize_observations
 
 PROVIDERS = [
     {'id': 'mayo', 'url': 'https://www.mayoclinic.org/drugs-supplements',
@@ -12,7 +13,7 @@ PROVIDERS = [
 
 def normalize_context(raw):
     if raw is None: raw = {}
-    if not isinstance(raw, dict) or set(raw) - {'physiology', 'genes'}:
+    if not isinstance(raw, dict) or set(raw) - {'physiology', 'genes', 'observations'}:
         raise ValueError('未知生理/基因上下文字段。')
     profile = raw.get('physiology', {})
     allowed = {'height_cm', 'weight_kg', 'body_fat_percent', 'age_years',
@@ -55,7 +56,8 @@ def normalize_context(raw):
         normalized_genes.append(dict(clean, phenotype='NOT_INFERRED', review_status='PENDING_REVIEW'))
     gaps = ['PHYSIOLOGY_MODEL_NOT_VALIDATED']
     if normalized_genes: gaps.append('GENE_MECHANISM_MODEL_NOT_VALIDATED')
-    return dict(physiology=normalized, genes=normalized_genes, gaps=gaps,
+    observations = normalize_observations(raw.get('observations', []))
+    return dict(**({'observations': observations} if observations else {}), physiology=normalized, genes=normalized_genes, gaps=gaps,
                 applied_modifiers=[], status='HOLD_FOR_REVIEW',
                 note='身体与基因数据尚未用于修正暴露；当前曲线不体现个体代谢。',
                 providers=PROVIDERS)
