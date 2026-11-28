@@ -4,6 +4,7 @@ import sqlite3
 import tkinter as tk
 from tkinter import messagebox, ttk, filedialog
 from pathlib import Path
+from tkinter.scrolledtext import ScrolledText
 from src.data_exchange import choose_json
 
 FIELDS = {
@@ -11,7 +12,8 @@ FIELDS = {
     '文献结论': (), '研究方法': (), '局限与适用范围': (),
     '支持或冲突的文献及理由': (), '依赖本条的参数': (), '依赖本条的研究结论': (),
     '摘录方式': ('人工摘录', '自动提取'), '复核进度': ('未完成提取', '待人工复核', '人工已复核'),
-    '复核人': (),
+    '复核人': (), '来源名称': (), '来源类型': (), '发布或更新时间': (),
+    '适用人群': (), '适用途径与制剂': (), '资料版本': (), '许可与再分发限制': (),
 }
 
 
@@ -22,6 +24,9 @@ def open_literature(parent, db, brief_id):
     try:
         db.execute("""CREATE TABLE IF NOT EXISTS literature_notes (
             id INTEGER PRIMARY KEY, brief_id INTEGER NOT NULL, content TEXT NOT NULL)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS literature_revisions (
+            id INTEGER PRIMARY KEY, note_id INTEGER NOT NULL, saved TEXT DEFAULT CURRENT_TIMESTAMP,
+            content TEXT NOT NULL)""")
     except sqlite3.Error as exc:
         messagebox.showerror('无法打开文献记录', str(exc), parent=parent)
         return
@@ -85,8 +90,18 @@ def open_literature(parent, db, brief_id):
                 if active is None:
                     identity = db.execute('INSERT INTO literature_notes(brief_id,content) VALUES (?,?)', (brief_id, raw)).lastrowid
                 else:
+                    prior = db.execute('SELECT content FROM literature_notes WHERE id=? AND brief_id=?',
+                                       (active, brief_id)).fetchone()
+                    if prior is None:
+                        raise sqlite3.IntegrityError('所选文献已不存在，请重新选择。')
+                    latest = db.execute('SELECT content FROM literature_revisions WHERE note_id=? ORDER BY id DESC LIMIT 1',
+                                        (active,)).fetchone()
+                    if latest != prior:
+                        db.execute("INSERT INTO literature_revisions(note_id,saved,content) VALUES (?,'旧版记录，登记时间未知',?)", (active, prior[0]))
                     db.execute('UPDATE literature_notes SET content=? WHERE id=? AND brief_id=?', (raw, active, brief_id))
                     identity = active
+                if active is None or raw != prior[0]:
+                    db.execute('INSERT INTO literature_revisions(note_id,content) VALUES (?,?)', (identity, raw))
             refresh()
             new()
             for index, item in enumerate(rows):
@@ -97,12 +112,39 @@ def open_literature(parent, db, brief_id):
         except sqlite3.Error as exc:
             messagebox.showerror('保存失败', str(exc), parent=win)
 
+    def history():
+        if active is None:
+            messagebox.showinfo('来源历史', '请先选择已保存的来源。', parent=win)
+            return
+        revisions = list(db.execute('SELECT saved,content FROM literature_revisions WHERE note_id=? ORDER BY id DESC',
+                                    (active,)))
+        if not revisions:
+            current = db.execute('SELECT content FROM literature_notes WHERE id=? AND brief_id=?', (active, brief_id)).fetchone()
+            if current:
+                revisions.append(('旧版记录，登记时间未知', current[0]))
+        viewer = tk.Toplevel(win)
+        viewer.title('来源版本历史')
+        body = ScrolledText(viewer, width=85, height=24, wrap='word')
+        body.pack(fill='both', expand=True)
+        for number, (saved, content) in enumerate(revisions):
+            body.insert('end', f"记录版本 {len(revisions)-number} · {saved}\n")
+            for key, value in json.loads(content).items():
+                if value:
+                    body.insert('end', f'{key}：{value}\n')
+            body.insert('end', '\n')
+        body.configure(state='disabled')
+        viewer.transient(win)
+        viewer.grab_set()
+        win.wait_window(viewer)
+        win.grab_set()
+
     def filter_notes():
         refresh()
         new()
 
     notes.bind('<<ListboxSelect>>', select)
     ttk.Checkbutton(win, text='仅显示待处理文献', variable=pending, command=filter_notes).grid(row=0, column=0)
+    ttk.Button(win, text='来源版本历史', command=history).grid(row=len(FIELDS), column=1)
     ttk.Button(win, text='新增文献', command=new).grid(row=len(FIELDS), column=0)
     def exchange(importing):
         try:
