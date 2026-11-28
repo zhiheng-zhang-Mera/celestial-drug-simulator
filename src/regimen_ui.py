@@ -14,6 +14,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from tkinter.scrolledtext import ScrolledText
 from src.preflight import inspect_inputs
+from src import pair_research
 from src.system_relations import SYSTEM_STAGES, system_view, describe_systems
 from src.action_chain import STAGES, RELATIONS, read_annotations, build_chains, describe as describe_chain
 from src.result_help import open_reading_guide
@@ -127,6 +128,8 @@ def editor_item(values, route, custom=False, advanced=False, category='medicine'
         item['parameter_source'] = profile
     item['relation_text'] = values.get('relation_text', '')
     read_annotations(item['relation_text'])
+    item['interaction_text'] = values.get('interaction_text', '')
+    pair_research.parse(item['interaction_text'])
     origin = values.get('schedule_origin', '假设')
     text = values.get('event_text', '')
     events = parse_events(text, origin)
@@ -283,6 +286,12 @@ class RegimenWorkspace(tk.Frame):
         ttk.Label(relations.body, text='起点和终点填写器官、组织或研究指标；延迟、恢复时间及适用条件填入条件栏。').pack(anchor='w')
         self.relation_text = tk.Text(relations.body, height=3, width=78)
         self.relation_text.pack(fill='x')
+        pairs = ui.Disclosure(more, '联用研究假设', bg=PAPER['surface'])
+        pairs.pack(fill='x')
+        ttk.Label(pairs.body, text='每行：另一物质的方案名称 | 作用层面 | 方向 | 假设 | 依据来源 | 适用条件').pack(anchor='w')
+        ttk.Label(pairs.body, text='作用层面：' + '、'.join(pair_research.LAYERS) + '。方向：' + '、'.join(pair_research.DIRECTIONS)).pack(anchor='w')
+        self.interaction_text = tk.Text(pairs.body, height=3, width=78)
+        self.interaction_text.pack(fill='x')
         switches = tk.Frame(more, bg=PAPER['surface'])
         switches.pack(fill='x', pady=(10, 0))
         self.custom = tk.BooleanVar()
@@ -499,6 +508,7 @@ class RegimenWorkspace(tk.Frame):
     def add(self, update=False):
         try:
             values = {k: v.get() for k, v in self.variables.items()}
+            values['interaction_text'] = self.interaction_text.get('1.0', 'end-1c')
             values['relation_text'] = self.relation_text.get('1.0', 'end-1c')
             values['event_text'] = self.event_text.get('1.0', 'end-1c')
             item = editor_item(values,
@@ -544,6 +554,8 @@ class RegimenWorkspace(tk.Frame):
             return
         for key, var in self.variables.items():
             var.set('' if item.get(key) is None else str(item[key]))
+        self.interaction_text.delete('1.0', 'end')
+        self.interaction_text.insert('1.0', item.get('interaction_text', ''))
         self.relation_text.delete('1.0', 'end')
         self.relation_text.insert('1.0', item.get('relation_text', ''))
         self.event_text.delete('1.0', 'end')
@@ -618,6 +630,7 @@ class RegimenWorkspace(tk.Frame):
             return
         result['run_inputs'] = copy.deepcopy(dict(rows=self.rows, context=self.context, task=self.task_snapshot))
         result['preflight'] = check
+        result['pair_research'] = pair_research.research_view(result)
         if self.task_snapshot:
             result['research_task'] = copy.deepcopy(self.task_snapshot)
             fields = self.task_snapshot['description']
@@ -730,6 +743,11 @@ class RegimenWorkspace(tk.Frame):
             details = ui.Disclosure(inner, '成分关联与组合证据覆盖', bg=PAPER['surface'])
             details.pack(fill='x')
             ui.text(details.body, '\n'.join(lines), size=9, wraplength=wrap).pack(anchor='w')
+        pair_view = result.get('pair_research', {})
+        if pair_view.get('pairs') or pair_view.get('unmatched'):
+            panel = ui.Disclosure(inner, '联用研究层面与假设', bg=PAPER['surface'])
+            panel.pack(fill='x')
+            ui.text(panel.body, pair_research.describe(pair_view), size=9, wraplength=wrap).pack(anchor='w')
         systems = result.get('system_relations', {})
         if systems.get('edges'):
             disclosure = ui.Disclosure(inner, '跨系统作用与共享终点', bg=PAPER['surface'])
