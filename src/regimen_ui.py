@@ -14,6 +14,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from tkinter.scrolledtext import ScrolledText
 from src.preflight import inspect_inputs
+from src.result_inspector import inspect_report
 import webbrowser
 
 from src.simulation import simulate
@@ -641,6 +642,10 @@ class RegimenWorkspace(tk.Frame):
         # 1. 方案总览 --------------------------------------------------------
         self._section(inner, '方案总览', index='01')
         self._overview_block(inner, overview, wrap)
+        actions = ttk.Frame(inner)
+        actions.pack(anchor='w')
+        ttk.Button(actions, text='查看本次报告明细', command=lambda: inspect_report(self, result)).pack(side='left')
+        ttk.Button(actions, text='与历史报告对照', command=lambda: inspect_report(self, result, True)).pack(side='left')
 
         # 2. 个体作用（每种物质） -------------------------------------------
         self._section(inner, '个体作用', index='02',
@@ -673,7 +678,7 @@ class RegimenWorkspace(tk.Frame):
         curves = result['curves']
         columns = ['time'] + [str(i) for i in range(len(curves))]
         self.exposure.configure(columns=columns)
-        for col, title in zip(columns, ['时间 h'] + [c['name'] for c in curves]):
+        for col, title in zip(columns, ['时间 h'] + [f"{c['name']} · 模型浓度 mg/L" for c in curves]):
             self.exposure.heading(col, text=title)
             self.exposure.column(col, width=150, anchor='e')
         for i, t in enumerate(result['times_h']):
