@@ -14,6 +14,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from tkinter.scrolledtext import ScrolledText
 from src.preflight import inspect_inputs
+from src.system_relations import SYSTEM_STAGES, system_view, describe_systems
 from src.action_chain import STAGES, RELATIONS, read_annotations, build_chains, describe as describe_chain
 from src.result_help import open_reading_guide
 from src.exposure_explorer import open_exposure
@@ -278,6 +279,8 @@ class RegimenWorkspace(tk.Frame):
         ttk.Label(relations.body, text='每行：环节 | 起点 | 终点 | 关系分类 | 分类依据 | 来源定位 | 条件 | 不确定性').pack(anchor='w')
         ttk.Label(relations.body, text='环节：' + '、'.join(STAGES)).pack(anchor='w')
         ttk.Label(relations.body, text='关系分类：' + '、'.join(RELATIONS)).pack(anchor='w')
+        ttk.Label(relations.body, text='跨系统环节：' + '、'.join(SYSTEM_STAGES)).pack(anchor='w')
+        ttk.Label(relations.body, text='起点和终点填写器官、组织或研究指标；延迟、恢复时间及适用条件填入条件栏。').pack(anchor='w')
         self.relation_text = tk.Text(relations.body, height=3, width=78)
         self.relation_text.pack(fill='x')
         switches = tk.Frame(more, bg=PAPER['surface'])
@@ -636,6 +639,7 @@ class RegimenWorkspace(tk.Frame):
                 result['label_analysis'] = analyze_labels(items, online=online)
                 result['combination_coverage'] = combination_summary(result)
                 result['action_chains'] = build_chains(result)
+                result['system_relations'] = system_view(result['action_chains'])
                 self.mail.put((generation, result, None))
             except Exception as exc:  # the worker must always answer the UI
                 self.mail.put((generation, result, str(exc) or type(exc).__name__))
@@ -726,6 +730,11 @@ class RegimenWorkspace(tk.Frame):
             details = ui.Disclosure(inner, '成分关联与组合证据覆盖', bg=PAPER['surface'])
             details.pack(fill='x')
             ui.text(details.body, '\n'.join(lines), size=9, wraplength=wrap).pack(anchor='w')
+        systems = result.get('system_relations', {})
+        if systems.get('edges'):
+            disclosure = ui.Disclosure(inner, '跨系统作用与共享终点', bg=PAPER['surface'])
+            disclosure.pack(fill='x')
+            ui.text(disclosure.body, describe_systems(systems), size=9, wraplength=wrap).pack(anchor='w')
         actions = ttk.Frame(inner)
         actions.pack(anchor='w')
         ttk.Button(actions, text='暴露与给药时刻', command=lambda: open_exposure(self, result)).pack(side='left')

@@ -1,5 +1,6 @@
 """Render the scientific record as discrete, attributed relationships."""
 from src.report_model import individual_view
+from src.system_relations import SYSTEM_STAGES
 
 
 STAGES = ('活性成分', '代谢产物', '作用靶点', '机制与通路', '组织或系统响应', '联合暴露终点', '潜在不良效应')
@@ -15,7 +16,7 @@ def read_annotations(text):
         if len(parts) != 8 or not all(parts):
             raise ValueError(f'作用关系第 {number} 行须填写八个字段；条件或局限未知时请注明未知。')
         stage, origin, target, relation, reason, source, scope, uncertainty = parts
-        if stage not in STAGES or relation not in RELATIONS:
+        if stage not in (*STAGES, *SYSTEM_STAGES) or relation not in RELATIONS:
             raise ValueError(f'作用关系第 {number} 行的环节或关系分类无效。')
         edges.append(dict(stage=stage, origin=origin, target=target, relation=relation,
                           evidence='研究者登记，待复核 · ' + reason, sources=[source],
