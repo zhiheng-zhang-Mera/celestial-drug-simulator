@@ -14,6 +14,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from tkinter.scrolledtext import ScrolledText
 from src.preflight import inspect_inputs
+from src.result_help import open_reading_guide
 from src.exposure_explorer import open_exposure
 from src.combination import summarize as combination_summary
 from src.result_inspector import inspect_report
@@ -680,6 +681,7 @@ class RegimenWorkspace(tk.Frame):
         actions = ttk.Frame(inner)
         actions.pack(anchor='w')
         ttk.Button(actions, text='暴露与给药时刻', command=lambda: open_exposure(self, result)).pack(side='left')
+        ttk.Button(actions, text='解读本次结果', command=lambda: open_reading_guide(self, result)).pack(side='left')
         ttk.Button(actions, text='查看本次报告明细', command=lambda: inspect_report(self, result)).pack(side='left')
         ttk.Button(actions, text='与历史报告对照', command=lambda: inspect_report(self, result, True)).pack(side='left')
 
