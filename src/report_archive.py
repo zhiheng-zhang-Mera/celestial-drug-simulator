@@ -8,6 +8,7 @@ from pathlib import Path
 
 from src.result_inspector import inspect_report
 from src.model_description import reassessment
+from src.peer_report import render as render_peer_report
 from src.conclusion_trace import affected_reports
 from tkinter.scrolledtext import ScrolledText
 
@@ -90,14 +91,8 @@ def archive_window(parent, connect, regimen, catalog_id, navigate=None):
                 path = filedialog.asksaveasfilename(parent=win, defaultextension='.txt', filetypes=[('文本报告', '*.txt')])
                 if not path:
                     return
-                task = report.get('research_task') or {}
-                lines = [title, f'{saved} UTC · {tags}', notes, task.get('description', {}).get('研究问题', ''),
-                         f"模拟器 {report.get('simulator_version')} · {report.get('snapshot_id')} · {revision}",
-                         '方案：' + '、'.join(item['name'] for item in report['entries']),
-                         report.get('explanation', ''), '运行前检查']
-                lines.extend(f'{level} · {text}' for level, text in report.get('preflight', {}).get('findings', []))
-                lines.extend(['完整结果与证据快照', json.dumps(report, ensure_ascii=False, indent=2)])
-                Path(path).write_text('\n'.join(lines), encoding='utf-8')
+                content = render_peer_report(title, tags, notes, saved, revision, report)
+                Path(path).write_text(content, encoding='utf-8')
         except (OSError, sqlite3.Error, ValueError, KeyError) as exc:
             messagebox.showerror('报告操作失败', str(exc), parent=win)
 
