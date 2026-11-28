@@ -6,6 +6,7 @@ import json
 import math
 from src.exposure import Regimen, concentration
 from src.context import normalize_context
+from src.model_description import model_description
 
 CATALOG = Path(__file__).resolve().parent.parent / 'data' / 'catalog.json'
 
@@ -106,6 +107,7 @@ def simulate(items, context=None, *, inspect_only=False):
         pairs.append(dict(drugs=[a['name'], b['name']], status='HOLD_FOR_REVIEW' if evidence else 'INSUFFICIENT_EVIDENCE',
                           evidence=evidence, predicted_effect=None))
     return dict(schema_version='1.1', simulator_version='0.3',
+                model_description=model_description(entries, curves),
                 input_sha256=digest({'items': items, 'context': normalized_context}), context=normalized_context,
                 snapshot_sha256=digest(catalog), snapshot_id=catalog['snapshot_id'],
                 overall='INSUFFICIENT_EVIDENCE',
