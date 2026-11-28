@@ -14,7 +14,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from tkinter.scrolledtext import ScrolledText
 from src.preflight import inspect_inputs
-from src import pair_research, time_course
+from src import pair_research, time_course, tissue_research
 from src.system_relations import SYSTEM_STAGES, system_view, describe_systems
 from src.action_chain import STAGES, RELATIONS, read_annotations, build_chains, describe as describe_chain
 from src.result_help import open_reading_guide
@@ -132,6 +132,8 @@ def editor_item(values, route, custom=False, advanced=False, category='medicine'
     pair_research.parse(item['interaction_text'])
     item['window_text'] = values.get('window_text', '')
     time_course.windows(item['window_text'])
+    item['tissue_text'] = values.get('tissue_text', '')
+    tissue_research.annotations(item['tissue_text'])
     origin = values.get('schedule_origin', '假设')
     text = values.get('event_text', '')
     events = parse_events(text, origin)
@@ -297,6 +299,12 @@ class RegimenWorkspace(tk.Frame):
         ttk.Label(pairs.body, text='作用层面：' + '、'.join(pair_research.LAYERS) + '。方向：' + '、'.join(pair_research.DIRECTIONS)).pack(anchor='w')
         self.interaction_text = tk.Text(pairs.body, height=3, width=78)
         self.interaction_text.pack(fill='x')
+        tissue = ui.Disclosure(more, '组织与器官研究记录', bg=PAPER['surface'])
+        tissue.pack(fill='x')
+        ttk.Label(tissue.body, text='每行：组织或全身 | 类别 | 终点或机制 | 观察及单位 | 条件 | 来源 | 证据局限').pack(anchor='w')
+        ttk.Label(tissue.body, text='类别：' + '、'.join(tissue_research.TOPICS)).pack(anchor='w')
+        self.tissue_text = tk.Text(tissue.body, height=3, width=78)
+        self.tissue_text.pack(fill='x')
         switches = tk.Frame(more, bg=PAPER['surface'])
         switches.pack(fill='x', pady=(10, 0))
         self.custom = tk.BooleanVar()
@@ -515,6 +523,7 @@ class RegimenWorkspace(tk.Frame):
             values = {k: v.get() for k, v in self.variables.items()}
             values['interaction_text'] = self.interaction_text.get('1.0', 'end-1c')
             values['relation_text'] = self.relation_text.get('1.0', 'end-1c')
+            values['tissue_text'] = self.tissue_text.get('1.0', 'end-1c')
             values['window_text'] = self.window_text.get('1.0', 'end-1c')
             values['event_text'] = self.event_text.get('1.0', 'end-1c')
             item = editor_item(values,
@@ -564,6 +573,8 @@ class RegimenWorkspace(tk.Frame):
         self.interaction_text.insert('1.0', item.get('interaction_text', ''))
         self.relation_text.delete('1.0', 'end')
         self.relation_text.insert('1.0', item.get('relation_text', ''))
+        self.tissue_text.delete('1.0', 'end')
+        self.tissue_text.insert('1.0', item.get('tissue_text', ''))
         self.window_text.delete('1.0', 'end')
         self.window_text.insert('1.0', item.get('window_text', ''))
         self.event_text.delete('1.0', 'end')
@@ -638,6 +649,7 @@ class RegimenWorkspace(tk.Frame):
             return
         result['run_inputs'] = copy.deepcopy(dict(rows=self.rows, context=self.context, task=self.task_snapshot))
         result['preflight'] = check
+        result['tissue_comparison'] = tissue_research.compare_tissues(result['entries'])
         result['time_windows'] = time_course.summarize(result)
         result['pair_research'] = pair_research.research_view(result)
         if self.task_snapshot:
@@ -752,6 +764,10 @@ class RegimenWorkspace(tk.Frame):
             details = ui.Disclosure(inner, '成分关联与组合证据覆盖', bg=PAPER['surface'])
             details.pack(fill='x')
             ui.text(details.body, '\n'.join(lines), size=9, wraplength=wrap).pack(anchor='w')
+        if result.get('tissue_comparison'):
+            panel = ui.Disclosure(inner, '组织终点与证据对照', bg=PAPER['surface'])
+            panel.pack(fill='x')
+            ui.text(panel.body, tissue_research.describe(result['tissue_comparison']), size=9, wraplength=wrap).pack(anchor='w')
         if result.get('time_windows'):
             panel = ui.Disclosure(inner, '时间窗口与方案过渡', bg=PAPER['surface'])
             panel.pack(fill='x')
