@@ -7,6 +7,7 @@ from tkinter import ttk, messagebox, filedialog
 from pathlib import Path
 
 from src.result_inspector import inspect_report
+from src.model_description import reassessment
 from src.conclusion_trace import affected_reports
 from tkinter.scrolledtext import ScrolledText
 
@@ -68,8 +69,7 @@ def archive_window(parent, connect, regimen, catalog_id, navigate=None):
                 'SELECT title,tags,notes,saved,payload FROM report_archive WHERE id=?',
                 (ids[chosen[0]],)).fetchone()
             report = json.loads(raw)
-            revision = ('目录快照已变化，需复核' if report.get('snapshot_id') != catalog_id
-                        else '目录快照标识一致；外部来源请另行复核')
+            revision = reassessment(report, catalog_id)
             if action == 'inspect':
                 inspect_report(win, report)
             elif action == 'copy':
@@ -108,8 +108,7 @@ def archive_window(parent, connect, regimen, catalog_id, navigate=None):
                                                 (ids[index[0]],)).fetchone()
             for field, value in zip(fields, (title, tags, notes)):
                 field.set(value)
-            status.set('目录快照已变化，需复核' if json.loads(raw).get('snapshot_id') != catalog_id
-                       else '目录快照标识一致；外部来源请另行复核')
+            status.set(reassessment(json.loads(raw), catalog_id))
 
     listing.bind('<<ListboxSelect>>', detail)
     status = tk.StringVar(win, value='保存的快照包含本次方案、生理资料、运行结果和证据，仅存于本机。')

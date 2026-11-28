@@ -6,7 +6,7 @@ import json
 import math
 from src.exposure import Regimen, concentration
 from src.context import normalize_context
-from src.model_description import model_description
+from src.model_description import PARAMETERS, model_description
 from src.model_scope import assess
 from src.sensitivity import sensitivity
 
@@ -109,7 +109,9 @@ def simulate(items, context=None, *, inspect_only=False):
                                      prediction_admitted=False))
         pairs.append(dict(drugs=[a['name'], b['name']], status='HOLD_FOR_REVIEW' if evidence else 'INSUFFICIENT_EVIDENCE',
                           evidence=evidence, predicted_effect=None))
+    parameter_values = {e['name']: {key: e.get(key) for key in PARAMETERS} for e in entries}
     return dict(schema_version='1.1', simulator_version='0.3',
+                parameter_set={'sha256': digest(parameter_values), 'values': parameter_values},
                 model_description=model_description(entries, curves),
                 sensitivity=[sensitivity(entry, regimen) for entry, regimen in zip(entries, regimes)
                              if entry['model_scope']['eligible']],
