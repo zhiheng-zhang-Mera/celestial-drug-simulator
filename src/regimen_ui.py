@@ -14,6 +14,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from tkinter.scrolledtext import ScrolledText
 from src.preflight import inspect_inputs
+from src.combination import summarize as combination_summary
 from src.result_inspector import inspect_report
 import webbrowser
 
@@ -606,6 +607,7 @@ class RegimenWorkspace(tk.Frame):
             try:
                 from src.drug_library import analyze_labels
                 result['label_analysis'] = analyze_labels(items, online=online)
+                result['combination_coverage'] = combination_summary(result)
                 self.mail.put((generation, result, None))
             except Exception as exc:  # the worker must always answer the UI
                 self.mail.put((generation, None, str(exc)))
@@ -659,6 +661,21 @@ class RegimenWorkspace(tk.Frame):
         # 1. 方案总览 --------------------------------------------------------
         self._section(inner, '方案总览', index='01')
         self._overview_block(inner, overview, wrap)
+        coverage = result.get('combination_coverage')
+        if coverage:
+            lines = [coverage['scope']]
+            if coverage['pairs']:
+                lines.append(f"有观察记录或机制线索的条目对：{coverage['covered_pairs']}/{len(coverage['pairs'])}")
+            for pair in coverage['pairs']:
+                lines.append(' × '.join(pair['products']) + '：' + ('、'.join(pair['coverage']) or '资料缺失'))
+            for identity, sources in coverage['components'].items():
+                if len(sources) > 1:
+                    lines.append(f"重复成分 {identity}：" + '、'.join(f"{r['product']}（{r['role']}）" for r in sources))
+            for row in coverage['unresolved']:
+                lines.append(f"身份待核对：{row['product']} / {row['name']}")
+            details = ui.Disclosure(inner, '成分关联与组合证据覆盖', bg=PAPER['surface'])
+            details.pack(fill='x')
+            ui.text(details.body, '\n'.join(lines), size=9, wraplength=wrap).pack(anchor='w')
         actions = ttk.Frame(inner)
         actions.pack(anchor='w')
         ttk.Button(actions, text='查看本次报告明细', command=lambda: inspect_report(self, result)).pack(side='left')
