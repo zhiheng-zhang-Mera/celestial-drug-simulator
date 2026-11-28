@@ -15,8 +15,13 @@ def records(db, brief_id):
             note = json.loads(raw)
             yield '文献', f"#{key} {note['文献题名']}", note
     if 'hypothesis_revisions' in tables:
+        seen_hypotheses = set()
         for key, version, raw in db.execute('SELECT hypothesis_id,revision,content FROM hypothesis_revisions WHERE brief_id=? ORDER BY rowid DESC', (brief_id,)):
             note = json.loads(raw)
+            if key not in seen_hypotheses and note.get('实验或外部数据验证计划'):
+                yield '当前验证计划', f"{note.get('研究进度', '未登记计划')} · {note['陈述']}", {
+                    '假设标识': key, '版本': version, **note}
+            seen_hypotheses.add(key)
             yield '假设', f"v{version} {note['陈述']}", dict(note, hypothesis_id=key)
     if 'scenarios' in tables:
         for title, raw in db.execute('SELECT title,inputs FROM scenarios ORDER BY id DESC'):

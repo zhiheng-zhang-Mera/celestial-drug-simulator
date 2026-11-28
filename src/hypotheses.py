@@ -13,6 +13,13 @@ FIELDS = {
     '竞争性解释': (),
     '依赖此项的结论': (),
     '审查状态': ('待验证', '修订', '否定', '保留'),
+    '待补充的数据': (),
+    '最薄弱的证据环节及原因': (),
+    '实验或外部数据验证计划': (),
+    '预期支持结果及模型影响': (),
+    '预期不支持结果及模型影响': (),
+    '研究进度': ('未登记计划', '拟定中', '待取得资料', '待比较', '待复核', '已结束'),
+    '后续任务': (),
 }
 
 
@@ -55,7 +62,7 @@ def open_hypotheses(parent, db, brief_id):
         history.delete(0, 'end')
         for _, revision, content, recorded in rows:
             record = json.loads(content)
-            history.insert('end', f"v{revision} · {record['审查状态']} · {record['陈述']} · {recorded} UTC")
+            history.insert('end', f"v{revision} · {record.get('研究进度', '未登记计划')} · {record['审查状态']} · {record['陈述']} · {recorded} UTC")
 
     def display(item=None):
         nonlocal current
@@ -77,6 +84,9 @@ def open_hypotheses(parent, db, brief_id):
         record = {key: field.get().strip() for key, field in inputs.items()}
         if not record['陈述'] or (record['记录类别'] == '有来源的事实' and not record['依据与来源']):
             messagebox.showinfo('缺少资料', '请填写陈述，并为事实提供来源。', parent=win)
+            return
+        if record['研究进度'] != '未登记计划' and not record['实验或外部数据验证计划']:
+            messagebox.showinfo('缺少计划', '请填写要验证的问题及拟使用的实验或外部资料。', parent=win)
             return
         identity = current[0] if current else uuid4().hex
         revision = current[1] + 1 if current else 1
