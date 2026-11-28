@@ -21,6 +21,13 @@ def evidence_status(record):
     return kind
 
 
+CONFLICT_FIELDS = {
+    '参数对照名称': (), '参数定义': (), '原始单位': (),
+    '资料时效': ('未核验', '已核对', '已过期', '已被取代'),
+    '替代来源标识': (), '原文核验': ('未核验', '可核验', '无法核验'),
+    '再分发状态': ('未知', '允许', '禁止'), '待补资料': (), '取舍与理由': (),
+}
+
 FIELDS = {
     '文献题名': (), '引用信息或标识符': (), '原文定位': (), '关键数据与单位': (),
     '文献结论': (), '研究方法': (), '局限与适用范围': (),
@@ -29,6 +36,7 @@ FIELDS = {
     '证据类型': EVIDENCE_TYPES, '来源可靠性与依据': (), '研究设计质量与依据': (),
     '当前人群适用性': (), '参数不确定性': (), '复核人': (), '来源名称': (), '来源类型': (), '发布或更新时间': (),
     '适用人群': (), '适用途径与制剂': (), '资料版本': (), '许可与再分发限制': (),
+    **CONFLICT_FIELDS,
 }
 
 
@@ -54,6 +62,7 @@ def open_literature(parent, db, brief_id):
     tabs.grid(row=0, column=1, columnspan=2, rowspan=6, sticky='nsew')
     groups = {
         '文献摘录': list(FIELDS)[:12],
+        '冲突与缺失': list(CONFLICT_FIELDS),
         '证据评价': ['证据类型', '来源可靠性与依据', '研究设计质量与依据', '当前人群适用性', '参数不确定性', '复核人'],
     }
     groups['来源信息'] = [key for key in FIELDS if all(key not in group for group in groups.values())]
@@ -169,12 +178,45 @@ def open_literature(parent, db, brief_id):
         win.wait_window(viewer)
         win.grab_set()
 
+    def compare_sources():
+        grouped = {}
+        for identity, raw in db.execute('SELECT id,content FROM literature_notes WHERE brief_id=? ORDER BY id', (brief_id,)):
+            note = json.loads(raw)
+            key = note.get('参数对照名称', '').strip() or f'未登记对照参数 · #{identity}'
+            grouped.setdefault(key, []).append((identity, note))
+        viewer = tk.Toplevel(win)
+        viewer.title('本任务来源差异与缺失')
+        body = ScrolledText(viewer, width=94, height=26, wrap='word')
+        body.pack(fill='both', expand=True)
+        dimensions = ('关键数据与单位', '参数定义', '原始单位', '适用人群', '适用途径与制剂')
+        for key, notes_group in grouped.items():
+            body.insert('end', f'{key} · {len(notes_group)} 条记录\n')
+            differences = [field for field in dimensions if len({
+                note.get(field, '').strip() for _, note in notes_group if note.get(field, '').strip()
+            }) > 1]
+            if differences:
+                body.insert('end', '原文表述不同，需核对：' + '、'.join(differences) + '\n')
+            for identity, note in notes_group:
+                body.insert('end', f"  #{identity} {note['文献题名']}\n")
+                for field in (*dimensions, '引用信息或标识符', '原文定位', '资料时效', '替代来源标识',
+                              '原文核验', '再分发状态', '待补资料', '取舍与理由'):
+                    body.insert('end', f"    {field}：{note.get(field) or '未提供'}\n")
+            body.insert('end', '\n')
+        if not grouped:
+            body.insert('end', '本任务尚无已保存的文献记录。')
+        body.configure(state='disabled')
+        viewer.transient(win)
+        viewer.grab_set()
+        win.wait_window(viewer)
+        win.grab_set()
+
     def filter_notes():
         refresh()
         new()
 
     notes.bind('<<ListboxSelect>>', select)
     ttk.Checkbutton(win, text='仅显示待处理文献', variable=pending, command=filter_notes).grid(row=0, column=0)
+    ttk.Button(win, text='对照来源与缺失', command=compare_sources).grid(row=7, column=1)
     ttk.Button(win, text='来源版本历史', command=history).grid(row=6, column=1)
     ttk.Button(win, text='新增文献', command=new).grid(row=6, column=0)
     def exchange(importing):
@@ -203,6 +245,8 @@ def open_literature(parent, db, brief_id):
                 note = {key: field.get().strip() for key, field in inputs.items()}
                 if not note['文献题名'] or not note['引用信息或标识符']:
                     raise ValueError('导出摘录需要题名和引用信息。')
+                if note.get('再分发状态') == '禁止':
+                    raise ValueError('该记录标注禁止再分发，请先核对来源许可。')
                 path = filedialog.asksaveasfilename(parent=win, defaultextension='.json', filetypes=[('JSON', '*.json')])
                 if path:
                     Path(path).write_text(json.dumps({'schema': 'literature-note/1', 'note': note},
