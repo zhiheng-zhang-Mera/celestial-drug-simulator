@@ -14,6 +14,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from tkinter.scrolledtext import ScrolledText
 from src.preflight import inspect_inputs
+from src import external_comparison
 from src.run_uncertainty import summarize as summarize_uncertainty
 from src.source_scope import compare as compare_source_scopes
 from src import pair_research, time_course, tissue_research
@@ -134,6 +135,8 @@ def editor_item(values, route, custom=False, advanced=False, category='medicine'
     pair_research.parse(item['interaction_text'])
     item['window_text'] = values.get('window_text', '')
     time_course.windows(item['window_text'])
+    item['reference_text'] = values.get('reference_text', '')
+    external_comparison.references(item['reference_text'])
     item['tissue_text'] = values.get('tissue_text', '')
     tissue_research.annotations(item['tissue_text'])
     origin = values.get('schedule_origin', '假设')
@@ -307,6 +310,12 @@ class RegimenWorkspace(tk.Frame):
         ttk.Label(tissue.body, text='类别：' + '、'.join(tissue_research.TOPICS)).pack(anchor='w')
         self.tissue_text = tk.Text(tissue.body, height=3, width=78)
         self.tissue_text.pack(fill='x')
+        reference = ui.Disclosure(more, '外部参考数据与验证目标', bg=PAPER['surface'])
+        reference.pack(fill='x')
+        ttk.Label(reference.body, text='每行：目标 | 数据用途 | 相对小时 | 浓度 mg/L | 来源 | 研究条件 | 限制').pack(anchor='w')
+        ttk.Label(reference.body, text='数据用途：' + '、'.join(external_comparison.ROLES)).pack(anchor='w')
+        self.reference_text = tk.Text(reference.body, height=3, width=78)
+        self.reference_text.pack(fill='x')
         switches = tk.Frame(more, bg=PAPER['surface'])
         switches.pack(fill='x', pady=(10, 0))
         self.custom = tk.BooleanVar()
@@ -526,6 +535,7 @@ class RegimenWorkspace(tk.Frame):
             values['interaction_text'] = self.interaction_text.get('1.0', 'end-1c')
             values['relation_text'] = self.relation_text.get('1.0', 'end-1c')
             values['tissue_text'] = self.tissue_text.get('1.0', 'end-1c')
+            values['reference_text'] = self.reference_text.get('1.0', 'end-1c')
             values['window_text'] = self.window_text.get('1.0', 'end-1c')
             values['event_text'] = self.event_text.get('1.0', 'end-1c')
             item = editor_item(values,
@@ -577,6 +587,8 @@ class RegimenWorkspace(tk.Frame):
         self.relation_text.insert('1.0', item.get('relation_text', ''))
         self.tissue_text.delete('1.0', 'end')
         self.tissue_text.insert('1.0', item.get('tissue_text', ''))
+        self.reference_text.delete('1.0', 'end')
+        self.reference_text.insert('1.0', item.get('reference_text', ''))
         self.window_text.delete('1.0', 'end')
         self.window_text.insert('1.0', item.get('window_text', ''))
         self.event_text.delete('1.0', 'end')
@@ -663,6 +675,7 @@ class RegimenWorkspace(tk.Frame):
         result['preflight'] = check
         result['uncertainty'] = summarize_uncertainty(result, check)
         result['tissue_comparison'] = tissue_research.compare_tissues(result['entries'])
+        result['external_comparison'] = external_comparison.comparison_report(result)
         result['time_windows'] = time_course.summarize(result)
         result['pair_research'] = pair_research.research_view(result)
         if self.task_snapshot:
