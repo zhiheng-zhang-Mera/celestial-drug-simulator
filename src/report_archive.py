@@ -83,6 +83,8 @@ def archive_window(parent, connect, regimen, catalog_id, navigate=None):
                     if navigate:
                         navigate('regimen')
             else:
+                if not messagebox.askokcancel('导出内容检查', '文本报告包含研究问题、完整基线、方案、备注及证据快照。请确认保存位置和分享范围。', parent=win):
+                    return
                 path = filedialog.asksaveasfilename(parent=win, defaultextension='.txt', filetypes=[('文本报告', '*.txt')])
                 if not path:
                     return

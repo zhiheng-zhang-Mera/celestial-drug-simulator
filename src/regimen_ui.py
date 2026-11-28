@@ -668,6 +668,11 @@ class RegimenWorkspace(tk.Frame):
             run = result['run_status']
             summary = f"{run['state']} · {run['evidence']} · 暴露结果：{run['exposure']} · {run['review']}"
             ui.text(inner, '\n'.join([summary, *run['errors']]), size=9, wraplength=wrap).pack(anchor='w')
+        if 'network_requests' in labels:
+            requests = labels['network_requests']
+            network = (f'本次标签查询发起 {len(requests)} 次网络请求，发送字段为公开目录成分名称。'
+                       if requests else '本次标签查询未发起网络请求。')
+            ui.text(inner, network, size=9, wraplength=wrap).pack(anchor='w')
         if result.get('preflight'):
             ui.text(inner, '本次解释范围：' + result['preflight']['scope'], size=10, wraplength=wrap).pack(anchor='w')
         if result.get('research_task'):

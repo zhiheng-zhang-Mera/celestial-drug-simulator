@@ -313,6 +313,11 @@ def analyze_labels(items, online=True, *, cache_dir=None, transport=None):
         raise ValueError('药品条目结构无效')
     cache_dir = Path(cache_dir) if cache_dir is not None else CACHE_DIR
     transport = transport or fetch
+    attempted = []
+    def tracked_transport(url):
+        attempted.append(url)
+        return transport(url)
+
     records, memo = [], {}
     for index, row in enumerate(items):
         compound_id = row.get('compound_id')
@@ -324,10 +329,10 @@ def analyze_labels(items, online=True, *, cache_dir=None, transport=None):
                                    '此给药途径尚无已校验标签；不沿用口服参数或机制段落。')
         else:
             if compound_id not in memo:
-                memo[compound_id] = _lookup(compound_id, online, cache_dir, transport)
+                memo[compound_id] = _lookup(compound_id, online, cache_dir, tracked_transport)
             record = deepcopy(memo[compound_id])
         record['input_index'] = index
         records.append(record)
-    return {'records': records,
+    return {'network_requests': attempted, 'records': records,
             'pairs': [_pair(left, right) for i, left in enumerate(records) for right in records[i + 1:]],
             'note': '这是按需积累的部分官方标签资料库，并非完整药典。在线优先；失败后采用已校验缓存或明确标注的种子事实。来源支持定性研究，不自动批准个体预测；不相乘组合比值。'}
