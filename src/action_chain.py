@@ -2,12 +2,33 @@
 from src.report_model import individual_view
 
 
+STAGES = ('活性成分', '代谢产物', '作用靶点', '机制与通路', '组织或系统响应', '联合暴露终点', '潜在不良效应')
+RELATIONS = ('直接作用', '间接作用', '相关性', '机制推断', '已观察结果', '未判定')
+
+
+def read_annotations(text):
+    edges = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        parts = [value.strip() for value in line.split('|')]
+        if len(parts) != 8 or not all(parts):
+            raise ValueError(f'作用关系第 {number} 行须填写八个字段；条件或局限未知时请注明未知。')
+        stage, origin, target, relation, reason, source, scope, uncertainty = parts
+        if stage not in STAGES or relation not in RELATIONS:
+            raise ValueError(f'作用关系第 {number} 行的环节或关系分类无效。')
+        edges.append(dict(stage=stage, origin=origin, target=target, relation=relation,
+                          evidence='研究者登记，待复核 · ' + reason, sources=[source],
+                          conditions=scope, uncertainty=uncertainty))
+    return edges
+
+
 def build_chains(result):
     people = individual_view(result, result.get('label_analysis') or {})
     chains = []
     for entry, person in zip(result['entries'], people):
         name = entry['name']
-        edges = []
+        edges = read_annotations(entry.get('relation_text', ''))
         pd = person.get('pd') or {}
         profile = entry.get('source_profile') or {}
         conditions = profile.get('population') or '人群未注明'
@@ -38,8 +59,7 @@ def build_chains(result):
             if entry.get('compound_id') and entry['compound_id'] in pair['ids'] and pair['status'] == 'MECHANISM_INFERENCE':
                 add('联用机制', ' × '.join(pair['ids']), pair['summary'], '机制推断', pair['status'],
                     pair['sources'], '仅限所引标签条件', '未验证当前组合的临床效应')
-        stages = ('活性成分', '代谢产物', '作用靶点', '机制与通路', '组织或系统响应', '联合暴露终点', '潜在不良效应')
-        chains.append(dict(name=name, edges=edges, missing=[s for s in stages if not any(e['stage'] == s for e in edges)]))
+        chains.append(dict(name=name, edges=edges, missing=[s for s in STAGES if not any(e['stage'] == s for e in edges)]))
     return chains
 
 

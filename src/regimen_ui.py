@@ -14,7 +14,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from tkinter.scrolledtext import ScrolledText
 from src.preflight import inspect_inputs
-from src.action_chain import build_chains, describe as describe_chain
+from src.action_chain import STAGES, RELATIONS, read_annotations, build_chains, describe as describe_chain
 from src.result_help import open_reading_guide
 from src.exposure_explorer import open_exposure
 from src.combination import summarize as combination_summary
@@ -124,6 +124,8 @@ def editor_item(values, route, custom=False, advanced=False, category='medicine'
                     half_life_h=number('half_life_h'))
     if profile:
         item['parameter_source'] = profile
+    item['relation_text'] = values.get('relation_text', '')
+    read_annotations(item['relation_text'])
     origin = values.get('schedule_origin', '假设')
     text = values.get('event_text', '')
     events = parse_events(text, origin)
@@ -271,6 +273,13 @@ class RegimenWorkspace(tk.Frame):
         ttk.Label(timeline.body, text='日期可留空；填写示例 2026-11-28T09:00+08:00。相对小时从起始时刻起算。').pack(anchor='w')
         self.event_text = tk.Text(timeline.body, height=4, width=72)
         self.event_text.pack(fill='x')
+        relations = ui.Disclosure(more, '研究作用关系与分类依据', bg=PAPER['surface'])
+        relations.pack(fill='x')
+        ttk.Label(relations.body, text='每行：环节 | 起点 | 终点 | 关系分类 | 分类依据 | 来源定位 | 条件 | 不确定性').pack(anchor='w')
+        ttk.Label(relations.body, text='环节：' + '、'.join(STAGES)).pack(anchor='w')
+        ttk.Label(relations.body, text='关系分类：' + '、'.join(RELATIONS)).pack(anchor='w')
+        self.relation_text = tk.Text(relations.body, height=3, width=78)
+        self.relation_text.pack(fill='x')
         switches = tk.Frame(more, bg=PAPER['surface'])
         switches.pack(fill='x', pady=(10, 0))
         self.custom = tk.BooleanVar()
@@ -487,6 +496,7 @@ class RegimenWorkspace(tk.Frame):
     def add(self, update=False):
         try:
             values = {k: v.get() for k, v in self.variables.items()}
+            values['relation_text'] = self.relation_text.get('1.0', 'end-1c')
             values['event_text'] = self.event_text.get('1.0', 'end-1c')
             item = editor_item(values,
                                ROUTES[self.route.get()], self.custom.get(), self.advanced.get(),
@@ -531,6 +541,8 @@ class RegimenWorkspace(tk.Frame):
             return
         for key, var in self.variables.items():
             var.set('' if item.get(key) is None else str(item[key]))
+        self.relation_text.delete('1.0', 'end')
+        self.relation_text.insert('1.0', item.get('relation_text', ''))
         self.event_text.delete('1.0', 'end')
         self.event_text.insert('1.0', item.get('event_text', ''))
         self.variables['schedule_origin'].set(item.get('schedule_origin', '假设'))
