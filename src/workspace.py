@@ -11,6 +11,7 @@ from src.research_briefs import open_briefs
 from src.scenario_dialog import open_scenarios
 from src.report_archive import archive_window
 from src.substance_catalog import open_catalog
+from src.subject_profiles import open_profiles
 
 
 def connect():
@@ -42,6 +43,7 @@ class Workspace(ttk.Frame):
         ttk.Button(actions, text='新建或继续研究任务', command=self.open_task).pack(side='left')
         ttk.Button(actions, text='编辑方案 / 运行模拟', command=lambda: navigate('regimen')).pack(side='left')
         ttk.Button(actions, text='情景保存与比较', command=lambda: open_scenarios(self, connect, regimen, navigate)).pack(side='left')
+        ttk.Button(actions, text='对象档案', command=lambda: open_profiles(self, connect, regimen)).pack(side='left')
         ttk.Button(actions, text='物质目录', command=lambda: open_catalog(self, connect, catalog)).pack(side='left')
         ttk.Button(actions, text='报告档案', command=lambda: archive_window(self, connect, regimen, catalog['snapshot_id'], navigate)).pack(side='left')
         ttk.Button(actions, text='刷新工作区', command=self.refresh).pack(side='left')
