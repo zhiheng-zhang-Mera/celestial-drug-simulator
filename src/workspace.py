@@ -82,7 +82,7 @@ class Workspace(ttk.Frame):
         except (sqlite3.Error, OSError, ValueError, KeyError) as exc:
             self.summary.set(f'无法读取完整工作区：{exc}')
             return
-        self.summary.set(f'当前方案 · {names}\n模拟状态 · {reg.status.get()}\n待提取或复核的文献 · {pending} 条')
+        self.summary.set(f'当前方案 · {names}\n模拟状态 · {reg.run_state.get()} · {reg.status.get()}\n待提取或复核的文献 · {pending} 条')
 
     def open_task(self, brief_id=None):
         def start(identity, record):

@@ -386,6 +386,8 @@ class RegimenWorkspace(tk.Frame):
 
         status_row = tk.Frame(self, bg=PAPER['bg'], padx=24, pady=6)
         status_row.grid(row=3, column=0, sticky='ew')
+        self.run_state = tk.StringVar(value='尚未开始')
+        ttk.Label(status_row, textvariable=self.run_state).pack(side='left', padx=(0, 8))
         self.status = tk.StringVar(value='等待添加药物。')
         tk.Label(status_row, textvariable=self.status, font=(ui.FONT, 8), fg=PAPER['ink3'],
                  bg=PAPER['bg'], anchor='w').pack(side='left')
@@ -463,6 +465,7 @@ class RegimenWorkspace(tk.Frame):
         self._report_labels.append(label)
 
     def invalidate(self, *_):
+        self.run_state.set('输入已修改' if self.rows else '尚未开始')
         self.generation += 1
         self.result = None
         self.exposure.delete(*self.exposure.get_children())
@@ -558,10 +561,12 @@ class RegimenWorkspace(tk.Frame):
         check = inspect_inputs(self.rows, self.context)
         if check['blocked']:
             reason = check['findings'][0][1]
+            self.run_state.set('输入不完整或无效')
             self.status.set('运行被阻断：' + reason)
             messagebox.showerror('运行前检查', reason, parent=self)
             return
         window = tk.Toplevel(self)
+        self.run_state.set('等待确认')
         window.title('运行前检查')
         window.transient(self.winfo_toplevel())
         window.grab_set()
@@ -573,7 +578,12 @@ class RegimenWorkspace(tk.Frame):
         report.configure(state='disabled')
         controls = ttk.Frame(window)
         controls.pack(fill='x')
-        ttk.Button(controls, text='返回修改', command=window.destroy).pack(side='left')
+        def cancel():
+            self.run_state.set('返回修改')
+            window.destroy()
+
+        window.protocol('WM_DELETE_WINDOW', cancel)
+        ttk.Button(controls, text='返回修改', command=cancel).pack(side='left')
 
         def proceed():
             window.destroy()
@@ -587,7 +597,8 @@ class RegimenWorkspace(tk.Frame):
         try:
             result = simulate(copy.deepcopy(self.rows), copy.deepcopy(self.context))
         except (ValueError, OverflowError) as exc:
-            self.status.set(str(exc))
+            self.run_state.set('运行失败')
+            self.status.set(f'{exc}。方案仍在内存，可修改后重试。')
             return
         result['run_inputs'] = copy.deepcopy(dict(rows=self.rows, context=self.context, task=self.task_snapshot))
         result['preflight'] = check
@@ -598,6 +609,7 @@ class RegimenWorkspace(tk.Frame):
             result['research_task']['limitations'] = [
                 f'{name}未指定；结果仅按当前方案展示，相关研究问题仍需人工解释。' for name in missing
             ]
+        self.run_state.set('正在处理 · 可以切换页面，关闭程序会中止查询')
         self.busy = True
         generation = self.generation
         items = copy.deepcopy(self.rows)
@@ -612,7 +624,7 @@ class RegimenWorkspace(tk.Frame):
                 result['combination_coverage'] = combination_summary(result)
                 self.mail.put((generation, result, None))
             except Exception as exc:  # the worker must always answer the UI
-                self.mail.put((generation, None, str(exc)))
+                self.mail.put((generation, result, str(exc) or type(exc).__name__))
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -627,11 +639,22 @@ class RegimenWorkspace(tk.Frame):
             self.busy = False
             if generation != self.generation:
                 self.status.set('查询结束，但输入已变化；旧结果已丢弃，请重新分析。')
-            elif error:
-                self.status.set('查询失败：' + error)
             else:
+                records = (result.get('label_analysis') or {}).get('records', [])
+                issues = [str(record.get('error') or record.get('cache_error'))
+                          for record in records if record.get('error') or record.get('cache_error')]
+                if error:
+                    issues.append(error)
+                state = '部分完成' if issues else '已完成'
+                coverage = ('资料受限' if any(entry.get('gaps') for entry in result['entries']) else '按模型范围输出')
+                exposure = '可查看采样点' if result['curves'] else '不适用'
+                result['run_status'] = dict(state=state, evidence=coverage, exposure=exposure,
+                                            errors=issues, review='结果需复核')
                 self.result = result
                 self.display_result(result)
+                self.run_state.set(f'{state} · {coverage} · 结果需复核')
+                self.status.set(('；'.join(issues) + '。可重新分析或改用离线资料。' if issues else '')
+                                + '本次结果仅在内存中；可切换页面，关闭前请归档或导出。')
         except queue.Empty:
             pass
         self.after(100, self.poll)
@@ -641,6 +664,10 @@ class RegimenWorkspace(tk.Frame):
         inner = self.report.clear()
         self._report_labels = []
         wrap = self._report_wrap()
+        if result.get('run_status'):
+            run = result['run_status']
+            summary = f"{run['state']} · {run['evidence']} · 暴露结果：{run['exposure']} · {run['review']}"
+            ui.text(inner, '\n'.join([summary, *run['errors']]), size=9, wraplength=wrap).pack(anchor='w')
         if result.get('preflight'):
             ui.text(inner, '本次解释范围：' + result['preflight']['scope'], size=10, wraplength=wrap).pack(anchor='w')
         if result.get('research_task'):
