@@ -75,16 +75,27 @@ def study_lines(evidence):
             (evidence.get('source') or {}).get('url', '来源缺失：拒绝准入')]
 
 
+PRODUCT_FIELDS = {
+    'product_name': '商品名 / 复方产品名', 'chemical_form': '盐型、异构体、前药或代谢物',
+    'product_identifier': '产品或化合物标识', 'preparation': '剂型、浓度及释放特征',
+    'ingredient_text': '标签成分（名称|含量及单位，多项用；分隔）',
+}
+
+
 def editor_item(values, route, custom=False, advanced=False, category='medicine'):
     from src.drug_library import resolve_name, profile_for
     name = values.get('name', '').strip()
-    identity = resolve_name(name) if not custom and not advanced else None
-    if identity is None and not custom and not advanced:
-        # Curated aliases (e.g. 戊酸雌二醇 → estradiol) resolve to the canonical
-        # identity for label/profile lookup; the display name stays user input.
-        candidate = report_model.resolve_identity(name)
-        if candidate and profile_for(candidate, route):
-            identity = candidate
+    details = {key: str(values.get(key) or '').strip() for key in PRODUCT_FIELDS}
+    components = []
+    for line in details['ingredient_text'].split('；'):
+        if not line.strip():
+            continue
+        ingredient, _, strength = line.partition('|')
+        if not ingredient.strip():
+            raise ValueError('成分行缺少名称；未知成分请标记为“未知”。')
+        components.append({'name': ingredient.strip(), 'label_strength': strength.strip()})
+    specified_product = components or details['chemical_form'] or details['product_name']
+    identity = resolve_name(name) if not (custom or advanced or specified_product) else None
     profile = profile_for(identity, route) if identity else None
 
     def number(key, integer=False):
@@ -96,6 +107,10 @@ def editor_item(values, route, custom=False, advanced=False, category='medicine'
                 category=category, route=route, source=values.get('source', '').strip(),
                 dose_mg=number('dose_mg'), interval_h=number('interval_h'), count=number('count', True),
                 model_mode='evidence', volume_l=None, half_life_h=(profile or {}).get('half_life_h'))
+    item.update(details)
+    item['ingredients'] = components
+    item['identity_status'] = ('目录精确匹配' if identity else
+                               '合成假设' if advanced else '本地记录 · 身份待核对')
     if advanced:
         item.update(kind='synthetic', model_mode='synthetic', volume_l=number('volume_l'),
                     half_life_h=number('half_life_h'))
@@ -212,6 +227,14 @@ class RegimenWorkspace(tk.Frame):
                      width=12, state='readonly', style='Paper.TCombobox').pack(
             anchor='w', pady=(4, 0))
 
+        product = ui.Disclosure(more, '产品身份与成分 · 本机标签记录', bg=PAPER['surface'])
+        product.pack(fill='x')
+        for index, (key, label) in enumerate(PRODUCT_FIELDS.items()):
+            self.variables[key] = tk.StringVar()
+            ttk.Label(product.body, text=label).grid(row=index, column=0, sticky='w')
+            ttk.Entry(product.body, textvariable=self.variables[key], width=54).grid(row=index, column=1, sticky='ew')
+        ttk.Label(product.body, text='按标签分别填写成分含量。未知可留空；产品总重量不能作为活性成分剂量。').grid(
+            row=len(PRODUCT_FIELDS), columnspan=2, sticky='w')
         switches = tk.Frame(more, bg=PAPER['surface'])
         switches.pack(fill='x', pady=(10, 0))
         self.custom = tk.BooleanVar()
@@ -410,7 +433,7 @@ class RegimenWorkspace(tk.Frame):
         self.exposure.delete(*self.exposure.get_children())
         self.show('输入或方案已变化，点击“分析联用机制”更新结果。')
         from src.drug_library import resolve_name, profile_for
-        identity = resolve_name(self.variables['name'].get()) if not self.custom.get() else None
+        identity = resolve_name(self.variables['name'].get()) if not (self.custom.get() or any(self.variables[key].get().strip() for key in ('ingredient_text', 'product_name', 'chemical_form'))) else None
         p = profile_for(identity, ROUTES[self.route.get()]) if identity else None
         if self.advanced.get():
             self.defaults.set('高级模式需要手动假设参数，结果仅用于合成 IV 模型。')
@@ -445,7 +468,7 @@ class RegimenWorkspace(tk.Frame):
         self.listing.delete(*self.listing.get_children())
         for i, item in enumerate(self.rows):
             self.listing.insert('', 'end', iid=str(i), text=item['name'] + ' · ' +
-                                KIND_LABELS.get(item['kind'], item['kind']),
+                                item.get('identity_status', KIND_LABELS.get(item['kind'], item['kind'])),
                                 values=(ROUTE_LABELS.get(item['route'], item['route']),
                                         item.get('dose_mg') or '未填写',
                                         item.get('half_life_h') or '无匹配值'))

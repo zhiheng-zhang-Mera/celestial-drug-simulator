@@ -46,10 +46,9 @@ def resolve_name(name):
     if not isinstance(name, str):
         return None
     normalized = name.strip().casefold()
-    for compound_id, profile in _PROFILES.items():
-        if normalized in {n.casefold() for n in profile['aliases'] + [profile['name']]}:
-            return compound_id
-    return None
+    matches = [compound_id for compound_id, profile in _PROFILES.items()
+               if normalized in {n.casefold() for n in [*profile['aliases'], profile['name'], compound_id]}]
+    return matches[0] if len(matches) == 1 else None
 
 
 def profile_for(compound_id, route='oral'):

@@ -321,7 +321,7 @@ def individual_view(result, labels, reviews=None):
         if entry.get('kind') == 'catalog' and entry.get('compound_id'):
             canonical_id = str(entry.get('compound_id'))
         else:
-            canonical_id = resolve_identity(name, data) or ''
+            canonical_id = ''
         pd = _pd_view(_drug_review(canonical_id, data), canonical_id, name)
         views.append(dict(
             index=index,
