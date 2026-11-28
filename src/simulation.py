@@ -7,6 +7,7 @@ import math
 from src.exposure import Regimen, concentration
 from src.context import normalize_context
 from src.model_description import model_description
+from src.model_scope import assess
 
 CATALOG = Path(__file__).resolve().parent.parent / 'data' / 'catalog.json'
 
@@ -79,6 +80,7 @@ def simulate(items, context=None, *, inspect_only=False):
         entry = dict(raw, name=name, category=category, gaps=gaps,
                      status='SYNTHETIC_ONLY' if kind == 'synthetic' else 'PENDING_REVIEW')
         if kind == 'catalog': entry['source_profile'] = catalog['compounds'][compound_id]
+        entry['model_scope'] = assess(entry, regimen)
         entries.append(entry)
         regimes.append(regimen)
     if inspect_only:
@@ -92,7 +94,7 @@ def simulate(items, context=None, *, inspect_only=False):
     curves = [dict(name=entry['name'], interpretation=('SYNTHETIC_IV_BASELINE_NO_DDI' if entry['kind'] == 'synthetic'
                                                     else 'UNVERIFIED_USER_PARAMETER_WHAT_IF_NO_DDI'),
                    values=[concentration(regimen, time) for time in times])
-              for entry, regimen in zip(entries, regimes) if regimen is not None and entry['kind'] in ('synthetic', 'custom') and entry['route'] == 'iv_bolus']
+              for entry, regimen in zip(entries, regimes) if entry['model_scope']['eligible']]
     pairs = []
     for a, b in combinations(entries, 2):
         evidence = []

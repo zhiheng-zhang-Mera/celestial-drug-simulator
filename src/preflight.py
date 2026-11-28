@@ -19,8 +19,12 @@ def inspect_inputs(items, context):
             findings.append(('警告', f'{name}：身份待核对；仅保留本地描述。'))
         if synthetic and not entry.get('source'):
             findings.append(('警告', f'{name}：参数来源未填写，曲线仅可作为用户假设。'))
-        if entry.get('course') == '长期开放' or entry.get('administration_events') or entry['route'] != 'iv_bolus' or not synthetic:
-            findings.append(('信息', f'{name}：本情景不计算该物质的暴露曲线。'))
+        assessment = entry['model_scope']
+        if assessment['excluded_by']:
+            findings.append(('信息', f"{name}：停止暴露输出，原因：" + '、'.join(assessment['excluded_by'])))
+        else:
+            findings.append(('信息', f"{name}：{assessment['interpretation']}。参数来源：{assessment['parameter_evidence']}"))
+        findings.extend(('警告', f'{name}：{warning}') for warning in assessment['warnings'])
         if entry.get('preparation') and entry['preparation'] != profile.get('formulation'):
             findings.append(('警告', f'{name}：录入制剂与资料制剂尚未确认匹配。'))
         if profile:
@@ -32,4 +36,5 @@ def inspect_inputs(items, context):
         findings.append(('警告', '两两证据不能确定整个组合的临床效应。'))
     findings.append(('信息', '输入的实际给药记录仅为研究背景，本次不会估计临床观察效应。'))
     return {'blocked': False, 'scope': '、'.join(sorted(modes)), 'findings': findings,
+            'model_applicability': {entry['name']: entry['model_scope'] for entry in basis['entries']},
             'snapshot_id': basis['snapshot_id']}
