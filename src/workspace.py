@@ -93,8 +93,8 @@ class Workspace(ttk.Frame):
         self.summary.set(f'当前方案 · {names}\n模拟状态 · {reg.run_state.get()} · {reg.status.get()}\n待提取或复核的文献 · {pending} 条')
 
     def open_task(self, brief_id=None):
-        def start(identity, record):
-            self.regimen.attach_task(identity, record)
+        def start(identity, record, scopes):
+            self.regimen.attach_task(identity, record, scopes)
             self.navigate('regimen')
 
         open_briefs(self, brief_id, on_start=start)

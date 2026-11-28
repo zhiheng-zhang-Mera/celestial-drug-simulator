@@ -6,6 +6,7 @@ from tkinter import messagebox, ttk, filedialog
 from pathlib import Path
 from tkinter.scrolledtext import ScrolledText
 from src.data_exchange import choose_json
+from src.source_scope import SCOPE_FIELDS
 
 EVIDENCE_TYPES = ('缺失或未知', '观察或实验测量', '临床研究报告', '权威资料或指南',
                   '文献机制', '参数化资料', '用户自定义参数', '合成或示例数据', '假设情景')
@@ -36,6 +37,7 @@ FIELDS = {
     '证据类型': EVIDENCE_TYPES, '来源可靠性与依据': (), '研究设计质量与依据': (),
     '当前人群适用性': (), '参数不确定性': (), '复核人': (), '来源名称': (), '来源类型': (), '发布或更新时间': (),
     '适用人群': (), '适用途径与制剂': (), '资料版本': (), '许可与再分发限制': (),
+    **dict.fromkeys(SCOPE_FIELDS, ()),
     **CONFLICT_FIELDS,
 }
 
@@ -62,6 +64,7 @@ def open_literature(parent, db, brief_id):
     tabs.grid(row=0, column=1, columnspan=2, rowspan=6, sticky='nsew')
     groups = {
         '文献摘录': list(FIELDS)[:12],
+        '适用范围': [key for key in SCOPE_FIELDS if key not in list(FIELDS)[:12]],
         '冲突与缺失': list(CONFLICT_FIELDS),
         '证据评价': ['证据类型', '来源可靠性与依据', '研究设计质量与依据', '当前人群适用性', '参数不确定性', '复核人'],
     }

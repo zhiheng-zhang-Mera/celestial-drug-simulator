@@ -3,6 +3,7 @@ import sqlite3
 import tkinter as tk
 from src.hypotheses import open_hypotheses
 from src.literature import open_literature
+from src.source_scope import source_scopes
 from pathlib import Path
 from tkinter import messagebox, ttk
 
@@ -104,8 +105,9 @@ def open_briefs(parent, brief_id=None, on_start=None):
         if saved is None:
             return
         identity, record = saved
+        scopes = source_scopes(db, identity)
         dialog.destroy()
-        on_start(identity, record)
+        on_start(identity, record, scopes)
 
     if on_start:
         ttk.Button(dialog, text='保存并关联到当前方案', command=start).grid(row=len(FIELDS)+1, column=2)

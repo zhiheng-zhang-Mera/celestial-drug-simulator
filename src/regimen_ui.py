@@ -14,6 +14,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from tkinter.scrolledtext import ScrolledText
 from src.preflight import inspect_inputs
+from src.source_scope import compare as compare_source_scopes
 from src import pair_research, time_course, tissue_research
 from src.system_relations import SYSTEM_STAGES, system_view, describe_systems
 from src.action_chain import STAGES, RELATIONS, read_annotations, build_chains, describe as describe_chain
@@ -596,8 +597,8 @@ class RegimenWorkspace(tk.Frame):
         self.refresh()
 
     # --------------------------------------------------------------- actions
-    def attach_task(self, identity, record):
-        self.task_snapshot = {'brief_id': identity, 'description': dict(record)}
+    def attach_task(self, identity, record, scopes=None):
+        self.task_snapshot = {'brief_id': identity, 'description': dict(record), 'source_scopes': scopes or []}
         self.invalidate()
         self.status.set(f"已关联研究问题：{record['研究问题']}。请确认当前方案中的物质与研究范围一致。")
 
@@ -606,6 +607,16 @@ class RegimenWorkspace(tk.Frame):
             self.status.set('查询正在进行；输入变化后旧结果会自动作废。')
             return
         check = inspect_inputs(self.rows, self.context)
+        if self.task_snapshot and not check['blocked']:
+            comparisons = compare_source_scopes(self.task_snapshot.get('source_scopes', []),
+                                                self.task_snapshot['description'], self.rows)
+            check['source_applicability'] = comparisons
+            for item in comparisons:
+                notes = list(item['differences'])
+                if item['missing']:
+                    notes.append('来源未注明：' + '、'.join(item['missing']))
+                if notes:
+                    check['findings'].append(('警告', f"《{item['source']['title']}》外推风险待复核：" + ' '.join(notes)))
         if check['blocked']:
             reason = check['findings'][0][1]
             self.run_state.set('输入不完整或无效')
