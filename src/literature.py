@@ -1,0 +1,109 @@
+"""Per-brief literature notes and extraction review queue."""
+import json
+import sqlite3
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+FIELDS = {
+    '文献题名': (), '引用信息或标识符': (), '原文定位': (), '关键数据与单位': (),
+    '文献结论': (), '研究方法': (), '局限与适用范围': (),
+    '支持或冲突的文献及理由': (), '依赖本条的参数': (), '依赖本条的研究结论': (),
+    '摘录方式': ('人工摘录', '自动提取'), '复核进度': ('未完成提取', '待人工复核', '人工已复核'),
+    '复核人': (),
+}
+
+
+def open_literature(parent, db, brief_id):
+    if brief_id is None:
+        messagebox.showinfo('文献记录', '请先保存或选择研究任务。', parent=parent)
+        return
+    try:
+        db.execute("""CREATE TABLE IF NOT EXISTS literature_notes (
+            id INTEGER PRIMARY KEY, brief_id INTEGER NOT NULL, content TEXT NOT NULL)""")
+    except sqlite3.Error as exc:
+        messagebox.showerror('无法打开文献记录', str(exc), parent=parent)
+        return
+    win = tk.Toplevel(parent)
+    win.title('文献与研究记录')
+    win.transient(parent)
+    win.grab_set()
+    inputs = {}
+    for index, (label, choices) in enumerate(FIELDS.items()):
+        ttk.Label(win, text=label).grid(row=index, column=1, sticky='w', padx=8)
+        value = tk.StringVar(win)
+        inputs[label] = value
+        if choices:
+            field = ttk.Combobox(win, textvariable=value, values=choices, state='readonly')
+        else:
+            field = ttk.Entry(win, textvariable=value, width=65)
+        field.grid(row=index, column=2, sticky='ew')
+    win.columnconfigure(2, weight=1)
+    pending = tk.BooleanVar(win)
+    notes = tk.Listbox(win, width=38, exportselection=False)
+    notes.grid(row=1, column=0, rowspan=len(FIELDS)-1, sticky='nsew')
+    rows = []
+    active = None
+
+    def edit(item=None):
+        nonlocal active
+        active, record = item if item else (None, {})
+        for label, choices in FIELDS.items():
+            inputs[label].set(record.get(label, choices[0] if choices else ''))
+
+    def refresh():
+        rows.clear()
+        notes.delete(0, 'end')
+        for identity, raw in db.execute('SELECT id, content FROM literature_notes WHERE brief_id=? ORDER BY id DESC', (brief_id,)):
+            record = json.loads(raw)
+            if pending.get() and record['复核进度'] == '人工已复核':
+                continue
+            rows.append((identity, record))
+            notes.insert('end', f"#{identity} [{record['复核进度']}] {record['文献题名']}")
+
+    def select(_event):
+        index = notes.curselection()
+        if index:
+            edit(rows[index[0]])
+
+    def new():
+        notes.selection_clear(0, 'end')
+        edit()
+
+    def save():
+        record = {label: value.get().strip() for label, value in inputs.items()}
+        if not record['文献题名']:
+            messagebox.showinfo('文献记录', '请输入文献题名。', parent=win)
+            return
+        if record['复核进度'] == '人工已复核' and not all((record['复核人'], record['引用信息或标识符'])):
+            messagebox.showinfo('缺少复核记录', '请填写复核人及可追溯的引用信息。', parent=win)
+            return
+        raw = json.dumps(record, ensure_ascii=False)
+        try:
+            with db:
+                if active is None:
+                    identity = db.execute('INSERT INTO literature_notes(brief_id,content) VALUES (?,?)', (brief_id, raw)).lastrowid
+                else:
+                    db.execute('UPDATE literature_notes SET content=? WHERE id=? AND brief_id=?', (raw, active, brief_id))
+                    identity = active
+            refresh()
+            new()
+            for index, item in enumerate(rows):
+                if item[0] == identity:
+                    notes.selection_set(index)
+                    edit(item)
+                    break
+        except sqlite3.Error as exc:
+            messagebox.showerror('保存失败', str(exc), parent=win)
+
+    def filter_notes():
+        refresh()
+        new()
+
+    notes.bind('<<ListboxSelect>>', select)
+    ttk.Checkbutton(win, text='仅显示待处理文献', variable=pending, command=filter_notes).grid(row=0, column=0)
+    ttk.Button(win, text='新增文献', command=new).grid(row=len(FIELDS), column=0)
+    ttk.Button(win, text='保存文献记录', command=save).grid(row=len(FIELDS), column=2)
+    refresh()
+    edit()
+    parent.wait_window(win)
+    parent.grab_set()
