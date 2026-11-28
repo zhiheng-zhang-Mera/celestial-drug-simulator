@@ -1,7 +1,7 @@
 """Local research briefs, ordered by the most recent edit."""
 import sqlite3
 import tkinter as tk
-from contextlib import closing
+from src.hypotheses import open_hypotheses
 from pathlib import Path
 from tkinter import messagebox, ttk
 
@@ -82,6 +82,7 @@ def open_briefs(parent):
         listing.selection_clear(0, 'end')
         edit()
 
+    ttk.Button(dialog, text='研究假设与历史', command=lambda: open_hypotheses(dialog, db, active)).grid(row=len(FIELDS), column=1)
     listing.bind('<<ListboxSelect>>', select)
     ttk.Button(dialog, text='新建研究任务', command=new).grid(row=len(FIELDS), column=0)
     ttk.Button(dialog, text='保存研究任务', command=save).grid(row=len(FIELDS), column=2)
