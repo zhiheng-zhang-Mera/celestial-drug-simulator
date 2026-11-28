@@ -1,0 +1,118 @@
+"""Append-only local report snapshots."""
+from contextlib import closing
+import json
+import sqlite3
+import tkinter as tk
+from tkinter import ttk, messagebox, filedialog
+from pathlib import Path
+
+from src.result_inspector import inspect_report
+
+
+def archive_window(parent, connect, regimen, catalog_id, navigate=None):
+    try:
+        db = connect()
+        db.execute("""CREATE TABLE IF NOT EXISTS report_archive (
+            id INTEGER PRIMARY KEY, title TEXT NOT NULL, tags TEXT NOT NULL,
+            notes TEXT NOT NULL, saved TEXT DEFAULT CURRENT_TIMESTAMP, payload TEXT NOT NULL)""")
+    except (sqlite3.Error, OSError) as exc:
+        messagebox.showerror('无法打开报告档案', str(exc), parent=parent)
+        return
+    win = tk.Toplevel(parent)
+    win.title('本机报告档案')
+    win.transient(parent.winfo_toplevel())
+    win.grab_set()
+    win.bind('<Destroy>', lambda event: db.close() if event.widget is win else None)
+    listing = tk.Listbox(win, width=92, height=10, exportselection=False)
+    listing.pack(fill='both', expand=True)
+    fields = []
+    for label in ('标题', '标签', '备注'):
+        row = ttk.Frame(win)
+        row.pack(fill='x')
+        ttk.Label(row, text=label).pack(side='left')
+        value = tk.StringVar(win)
+        fields.append(value)
+        ttk.Entry(row, textvariable=value).pack(side='left', expand=True, fill='x')
+    ids = []
+
+    def refresh():
+        ids.clear()
+        listing.delete(0, 'end')
+        for identity, title, tags, saved in db.execute('SELECT id,title,tags,saved FROM report_archive ORDER BY id DESC'):
+            ids.append(identity)
+            listing.insert('end', f'#{identity} · {saved} UTC · {title} · {tags}')
+
+    def save():
+        title, tags, notes = (field.get().strip() for field in fields)
+        if regimen.result is None or not title:
+            messagebox.showinfo('报告归档', '请先完成模拟并填写标题。', parent=win)
+            return
+        try:
+            with db:
+                db.execute('INSERT INTO report_archive(title,tags,notes,payload) VALUES (?,?,?,?)',
+                           (title, tags, notes, json.dumps(regimen.result, ensure_ascii=False, allow_nan=False)))
+            refresh()
+            listing.selection_set(0)
+        except (sqlite3.Error, ValueError) as exc:
+            messagebox.showerror('归档失败', str(exc), parent=win)
+
+    def handle(action):
+        chosen = listing.curselection()
+        if not chosen:
+            messagebox.showinfo('报告档案', '请先选择一份历史报告。', parent=win)
+            return
+        try:
+            title, tags, notes, saved, raw = db.execute(
+                'SELECT title,tags,notes,saved,payload FROM report_archive WHERE id=?',
+                (ids[chosen[0]],)).fetchone()
+            report = json.loads(raw)
+            revision = ('目录快照已变化，需复核' if report.get('snapshot_id') != catalog_id
+                        else '目录快照标识一致；外部来源请另行复核')
+            if action == 'inspect':
+                inspect_report(win, report)
+            elif action == 'copy':
+                inputs = report.get('run_inputs')
+                if not inputs:
+                    raise ValueError('此旧报告缺少原始输入快照，无法还原。')
+                if messagebox.askokcancel('复制到编辑器', '用报告输入替换当前编辑中的方案和基线？', parent=win):
+                    regimen.rows, regimen.context = inputs['rows'], inputs['context']
+                    regimen.task_snapshot = inputs.get('task')
+                    regimen.scenario_id = None
+                    regimen.refresh()
+                    win.destroy()
+                    if navigate:
+                        navigate('regimen')
+            else:
+                path = filedialog.asksaveasfilename(parent=win, defaultextension='.txt', filetypes=[('文本报告', '*.txt')])
+                if not path:
+                    return
+                task = report.get('research_task') or {}
+                lines = [title, f'{saved} UTC · {tags}', notes, task.get('description', {}).get('研究问题', ''),
+                         f"模拟器 {report.get('simulator_version')} · {report.get('snapshot_id')} · {revision}",
+                         '方案：' + '、'.join(item['name'] for item in report['entries']),
+                         report.get('explanation', ''), '运行前检查']
+                lines.extend(f'{level} · {text}' for level, text in report.get('preflight', {}).get('findings', []))
+                lines.extend(['完整结果与证据快照', json.dumps(report, ensure_ascii=False, indent=2)])
+                Path(path).write_text('\n'.join(lines), encoding='utf-8')
+        except (OSError, sqlite3.Error, ValueError, KeyError) as exc:
+            messagebox.showerror('报告操作失败', str(exc), parent=win)
+
+    def detail(_event):
+        index = listing.curselection()
+        if index:
+            title, tags, notes, raw = db.execute('SELECT title,tags,notes,payload FROM report_archive WHERE id=?',
+                                                (ids[index[0]],)).fetchone()
+            for field, value in zip(fields, (title, tags, notes)):
+                field.set(value)
+            status.set('目录快照已变化，需复核' if json.loads(raw).get('snapshot_id') != catalog_id
+                       else '目录快照标识一致；外部来源请另行复核')
+
+    listing.bind('<<ListboxSelect>>', detail)
+    status = tk.StringVar(win, value='保存的快照包含本次方案、生理资料、运行结果和证据，仅存于本机。')
+    ttk.Label(win, textvariable=status).pack(anchor='w')
+    bar = ttk.Frame(win)
+    bar.pack(fill='x')
+    for label, callback in [('归档当前结果', save), ('查看历史快照', lambda: handle('inspect')),
+                            ('复制为新任务', lambda: handle('copy')), ('导出文本报告', lambda: handle('export'))]:
+        ttk.Button(bar, text=label, command=callback).pack(side='left')
+    refresh()

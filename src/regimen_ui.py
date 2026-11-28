@@ -571,6 +571,7 @@ class RegimenWorkspace(tk.Frame):
         except (ValueError, OverflowError) as exc:
             self.status.set(str(exc))
             return
+        result['run_inputs'] = copy.deepcopy(dict(rows=self.rows, context=self.context, task=self.task_snapshot))
         result['preflight'] = check
         if self.task_snapshot:
             result['research_task'] = copy.deepcopy(self.task_snapshot)
