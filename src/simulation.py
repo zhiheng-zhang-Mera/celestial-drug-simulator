@@ -47,7 +47,8 @@ def simulate(items, context=None):
             raise ValueError('自定义与合成药物不能冒用来源库 ID。')
         evidence_mode=raw.get('model_mode')=='evidence'
         regimen=None
-        if evidence_mode:
+        explicit_schedule = bool(raw.get('administration_events'))
+        if evidence_mode or explicit_schedule:
             for key in ('dose_mg','interval_h','half_life_h','volume_l'):
                 value=raw.get(key)
                 if value is not None and (isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or value<=0):
@@ -63,14 +64,15 @@ def simulate(items, context=None):
             if not 0 < horizon <= 8760: raise ValueError('此版本时间范围必须小于等于 8760 小时。')
         route = raw.get('route')
         if route not in ('iv_bolus', 'oral', 'infusion','transdermal','sublingual','injection','other'): raise ValueError('未知给药途径。')
-        gaps = []
+        gaps = ['EXPLICIT_EVENT_EXPOSURE_NOT_MODELED'] if explicit_schedule else []
         category = raw.get('category', 'medicine')
         if category not in ('medicine', 'supplement', 'botanical', 'food_beverage', 'other'):
             raise ValueError('未知物质类别。')
         if category != 'medicine': gaps.append('COMPOSITION_NOT_RESOLVED')
         if kind != 'synthetic': gaps += ['PARAMETERS_NOT_REVIEWED', 'MODEL_DOMAIN_NOT_VALIDATED']
         if route != 'iv_bolus': gaps.append('UNSUPPORTED_ROUTE')
-        if evidence_mode:gaps.append('NO_VALIDATED_EXPOSURE_MODEL')
+        explicit_schedule = bool(raw.get('administration_events'))
+        if evidence_mode or explicit_schedule:gaps.append('NO_VALIDATED_EXPOSURE_MODEL')
         entry = dict(raw, name=name, category=category, gaps=gaps,
                      status='SYNTHETIC_ONLY' if kind == 'synthetic' else 'PENDING_REVIEW')
         if kind == 'catalog': entry['source_profile'] = catalog['compounds'][compound_id]

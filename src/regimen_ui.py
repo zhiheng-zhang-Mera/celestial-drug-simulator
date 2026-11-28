@@ -15,6 +15,7 @@ from tkinter import ttk, filedialog
 import webbrowser
 
 from src.simulation import simulate
+from src.dose_events import ACTIONS, ORIGINS, parse_events
 from src import report_model
 from src import ui_theme as ui
 
@@ -116,6 +117,10 @@ def editor_item(values, route, custom=False, advanced=False, category='medicine'
                     half_life_h=number('half_life_h'))
     if profile:
         item['parameter_source'] = profile
+    origin = values.get('schedule_origin', '假设')
+    text = values.get('event_text', '')
+    events = parse_events(text, origin)
+    item.update(schedule_origin=origin, event_text=text, administration_events=events)
     simulate([item])
     return item
 
@@ -235,6 +240,15 @@ class RegimenWorkspace(tk.Frame):
             ttk.Entry(product.body, textvariable=self.variables[key], width=54).grid(row=index, column=1, sticky='ew')
         ttk.Label(product.body, text='按标签分别填写成分含量。未知可留空；产品总重量不能作为活性成分剂量。').grid(
             row=len(PRODUCT_FIELDS), columnspan=2, sticky='w')
+        timeline = ui.Disclosure(more, '给药事件与资料类型', bg=PAPER['surface'])
+        timeline.pack(fill='x')
+        self.variables['schedule_origin'] = tk.StringVar(value='假设')
+        ttk.Combobox(timeline.body, state='readonly', values=ORIGINS,
+                     textvariable=self.variables['schedule_origin']).pack(anchor='w')
+        ttk.Label(timeline.body, text='每行：从情景开始的小时 | 动作 | 剂量 mg（可空） | 备注。动作：' + '、'.join(ACTIONS)).pack(anchor='w')
+        ttk.Label(timeline.body, text='填写事件后以事件表为准；当前模型只为固定间隔方案计算合成曲线。').pack(anchor='w')
+        self.event_text = tk.Text(timeline.body, height=4, width=72)
+        self.event_text.pack(fill='x')
         switches = tk.Frame(more, bg=PAPER['surface'])
         switches.pack(fill='x', pady=(10, 0))
         self.custom = tk.BooleanVar()
@@ -447,7 +461,9 @@ class RegimenWorkspace(tk.Frame):
 
     def add(self, update=False):
         try:
-            item = editor_item({k: v.get() for k, v in self.variables.items()},
+            values = {k: v.get() for k, v in self.variables.items()}
+            values['event_text'] = self.event_text.get('1.0', 'end-1c')
+            item = editor_item(values,
                                ROUTES[self.route.get()], self.custom.get(), self.advanced.get(),
                                CATEGORY_VALUES.get(self.category.get(), 'medicine'))
             candidate = list(self.rows)
@@ -490,6 +506,9 @@ class RegimenWorkspace(tk.Frame):
             return
         for key, var in self.variables.items():
             var.set('' if item.get(key) is None else str(item[key]))
+        self.event_text.delete('1.0', 'end')
+        self.event_text.insert('1.0', item.get('event_text', ''))
+        self.variables['schedule_origin'].set(item.get('schedule_origin', '假设'))
         self.route.set(next(label for label, code in ROUTES.items() if code == item['route']))
         self.category.set(CATEGORY_LABELS.get(item.get('category', 'medicine'), '药品'))
         self.custom.set(item['kind'] == 'custom')
@@ -575,6 +594,14 @@ class RegimenWorkspace(tk.Frame):
             task = result['research_task']
             lines = [task['description']['研究问题'], *task['limitations']]
             ui.text(inner, '\n'.join(lines), size=10, wraplength=wrap).pack(anchor='w')
+        for entry in result.get('entries', []):
+            events = entry.get('administration_events')
+            if events:
+                lines = [f"{entry['name']} · {entry['schedule_origin']} · 显式时间线（未计算暴露曲线）"]
+                for event in events:
+                    amount = f"{event['dose_mg']} mg" if event['dose_mg'] is not None else '剂量未指定'
+                    lines.append(f"{event['time_h']:g} h · {event['action']} · {amount} {event['note']}")
+                ui.text(inner, '\n'.join(lines), size=9, wraplength=wrap).pack(anchor='w')
         overview = report_model.overview_view(result, labels)
         individuals = report_model.individual_view(result, labels)
         interactions = report_model.interaction_view(result, labels)
