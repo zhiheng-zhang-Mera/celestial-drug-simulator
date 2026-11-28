@@ -12,6 +12,7 @@ from src.scenario_dialog import open_scenarios
 from src.report_archive import archive_window
 from src.substance_catalog import open_catalog
 from src.subject_profiles import open_profiles
+from src.knowledge_browser import open_knowledge
 
 
 def connect():
@@ -47,6 +48,7 @@ class Workspace(ttk.Frame):
         ttk.Button(actions, text='物质目录', command=lambda: open_catalog(self, connect, catalog)).pack(side='left')
         ttk.Button(actions, text='报告档案', command=lambda: archive_window(self, connect, regimen, catalog['snapshot_id'], navigate)).pack(side='left')
         ttk.Button(actions, text='刷新工作区', command=self.refresh).pack(side='left')
+        ttk.Button(self, text='知识检索与收藏', command=lambda: open_knowledge(self, connect, catalog)).pack(anchor='w')
         ttk.Label(self, text='最近研究问题（双击继续）').pack(anchor='w', pady=(14, 2))
         self.briefs = tk.Listbox(self, height=5, exportselection=False)
         self.briefs.pack(fill='x')
