@@ -19,7 +19,7 @@ def inspect_inputs(items, context):
             findings.append(('警告', f'{name}：身份待核对；仅保留本地描述。'))
         if synthetic and not entry.get('source'):
             findings.append(('警告', f'{name}：参数来源未填写，曲线仅可作为用户假设。'))
-        if entry.get('administration_events') or entry['route'] != 'iv_bolus' or not synthetic:
+        if entry.get('course') == '长期开放' or entry.get('administration_events') or entry['route'] != 'iv_bolus' or not synthetic:
             findings.append(('信息', f'{name}：本情景不计算该物质的暴露曲线。'))
         if entry.get('preparation') and entry['preparation'] != profile.get('formulation'):
             findings.append(('警告', f'{name}：录入制剂与资料制剂尚未确认匹配。'))

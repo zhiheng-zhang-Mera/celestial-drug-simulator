@@ -48,7 +48,7 @@ def simulate(items, context=None, *, inspect_only=False):
         evidence_mode=raw.get('model_mode')=='evidence'
         regimen=None
         explicit_schedule = bool(raw.get('administration_events'))
-        if evidence_mode or explicit_schedule:
+        if evidence_mode or explicit_schedule or raw.get('course') == '长期开放':
             for key in ('dose_mg','interval_h','half_life_h','volume_l'):
                 value=raw.get(key)
                 if value is not None and (isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or value<=0):
@@ -65,6 +65,8 @@ def simulate(items, context=None, *, inspect_only=False):
         route = raw.get('route')
         if route not in ('iv_bolus', 'oral', 'infusion','transdermal','sublingual','injection','other'): raise ValueError('未知给药途径。')
         gaps = ['EXPLICIT_EVENT_EXPOSURE_NOT_MODELED'] if explicit_schedule else []
+        if raw.get('course') == '长期开放':
+            gaps.append('OPEN_ENDED_EXPOSURE_NOT_MODELED')
         category = raw.get('category', 'medicine')
         if category not in ('medicine', 'supplement', 'botanical', 'food_beverage', 'other'):
             raise ValueError('未知物质类别。')

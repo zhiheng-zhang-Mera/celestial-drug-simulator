@@ -18,7 +18,7 @@ from src.result_inspector import inspect_report
 import webbrowser
 
 from src.simulation import simulate
-from src.dose_events import ACTIONS, ORIGINS, parse_events
+from src.dose_events import ACTIONS, ORIGINS, parse_events, calendar_bounds
 from src import report_model
 from src import ui_theme as ui
 
@@ -123,6 +123,11 @@ def editor_item(values, route, custom=False, advanced=False, category='medicine'
     origin = values.get('schedule_origin', '假设')
     text = values.get('event_text', '')
     events = parse_events(text, origin)
+    start = values.get('start_at', '').strip()
+    end = values.get('end_at', '').strip()
+    course = values.get('course', '') or '未指定'
+    calendar_bounds(start, end, course, events, item['interval_h'], item['count'])
+    item.update(start_at=start, end_at=end, course=course)
     item.update(schedule_origin=origin, event_text=text, administration_events=events)
     simulate([item])
     return item
@@ -250,6 +255,16 @@ class RegimenWorkspace(tk.Frame):
                      textvariable=self.variables['schedule_origin']).pack(anchor='w')
         ttk.Label(timeline.body, text='每行：从情景开始的小时 | 动作 | 剂量 mg（可空） | 备注。动作：' + '、'.join(ACTIONS)).pack(anchor='w')
         ttk.Label(timeline.body, text='填写事件后以事件表为准；当前模型只为固定间隔方案计算合成曲线。').pack(anchor='w')
+        dates = ttk.Frame(timeline.body)
+        dates.pack(anchor='w')
+        for key, label in [('start_at', '起始日期时间'), ('end_at', '截止日期时间（含）')]:
+            ttk.Label(dates, text=label).pack(side='left')
+            self.variables[key] = tk.StringVar()
+            ttk.Entry(dates, textvariable=self.variables[key], width=26).pack(side='left')
+        self.variables['course'] = tk.StringVar(value='未指定')
+        ttk.Combobox(dates, textvariable=self.variables['course'], state='readonly',
+                     values=('未指定', '有限疗程', '长期开放'), width=9).pack(side='left')
+        ttk.Label(timeline.body, text='日期可留空；填写示例 2026-11-28T09:00+08:00。相对小时从起始时刻起算。').pack(anchor='w')
         self.event_text = tk.Text(timeline.body, height=4, width=72)
         self.event_text.pack(fill='x')
         switches = tk.Frame(more, bg=PAPER['surface'])
@@ -634,7 +649,8 @@ class RegimenWorkspace(tk.Frame):
                 lines = [f"{entry['name']} · {entry['schedule_origin']} · 显式时间线（未计算暴露曲线）"]
                 for event in events:
                     amount = f"{event['dose_mg']} mg" if event['dose_mg'] is not None else '剂量未指定'
-                    lines.append(f"{event['time_h']:g} h · {event['action']} · {amount} {event['note']}")
+                    timestamp = event.get('recorded_time', '')
+                    lines.append(f"{timestamp} {event['time_h']:g} h · {event['action']} · {amount} {event['note']}")
                 ui.text(inner, '\n'.join(lines), size=9, wraplength=wrap).pack(anchor='w')
         overview = report_model.overview_view(result, labels)
         individuals = report_model.individual_view(result, labels)

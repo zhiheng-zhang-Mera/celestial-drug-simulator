@@ -66,7 +66,7 @@ def open_scenarios(parent, connect, regimen, navigate):
         row = db.execute('SELECT title,inputs FROM scenarios WHERE id=?', (ids[index],)).fetchone()
         return row[0], json.loads(row[1])
 
-    def action(restore=False):
+    def action(restore=False, template=False):
         selected = listing.curselection()
         if len(selected) not in ((1,) if restore else (1, 2)):
             messagebox.showinfo('选择情景', '请选择一个情景，或选两个情景进行比较。', parent=win)
@@ -79,6 +79,14 @@ def open_scenarios(parent, connect, regimen, navigate):
             output.delete('1.0', 'end')
             output.insert('1.0', delta)
             output.configure(state='disabled')
+            if template:
+                if messagebox.askokcancel('套用方案模板', f'从「{name}」复制给药条目到当前方案？当前生理基线和研究任务继续使用。', parent=win):
+                    regimen.rows = stored['rows']
+                    regimen.scenario_id = ids[selected[0]]
+                    regimen.refresh()
+                    win.destroy()
+                    navigate('regimen')
+                return
             if restore and messagebox.askokcancel('恢复情景', f'用「{name}」替换当前方案、基线和任务？未保存的当前更改将丢失。', parent=win):
                 rows, context, task = stored['rows'], stored['context'], stored['task']
                 regimen.rows, regimen.context, regimen.task_snapshot = rows, context, task
@@ -92,6 +100,6 @@ def open_scenarios(parent, connect, regimen, navigate):
 
     controls = ttk.Frame(win)
     controls.pack(fill='x')
-    for label, callback in [('另存当前输入', save), ('比较输入', action), ('恢复所选情景', lambda: action(True))]:
+    for label, callback in [('另存当前输入', save), ('比较输入', action), ('仅套用方案模板', lambda: action(True, True)), ('恢复所选情景', lambda: action(True))]:
         ttk.Button(controls, text=label, command=callback).pack(side='left')
     refresh()
