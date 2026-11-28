@@ -25,6 +25,7 @@ def sections(report):
                     '生理背景': report.get('context'), '运行检查': report.get('preflight')},
         '暴露与采样': {'相对时间 h': report['times_h'], '模型浓度 mg/L': curves, '采样说明': report.get('sampling')},
         '机制与观察证据': {'相互作用': report['pairs'], '标签资料': report.get('label_analysis'), '来源': report.get('sources')},
+        '结果不确定性': report.get('uncertainty') or '该历史报告未保存分项评估。',
         '模型说明': report.get('model_description') or '该历史报告未保存模型说明。',
         '结论依据': conclusions(report),
         '版本与解释限制': {key: report.get(key) for key in ('schema_version', 'simulator_version', 'snapshot_id',

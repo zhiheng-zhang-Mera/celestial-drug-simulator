@@ -14,6 +14,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from tkinter.scrolledtext import ScrolledText
 from src.preflight import inspect_inputs
+from src.run_uncertainty import summarize as summarize_uncertainty
 from src.source_scope import compare as compare_source_scopes
 from src import pair_research, time_course, tissue_research
 from src.system_relations import SYSTEM_STAGES, system_view, describe_systems
@@ -660,6 +661,7 @@ class RegimenWorkspace(tk.Frame):
             return
         result['run_inputs'] = copy.deepcopy(dict(rows=self.rows, context=self.context, task=self.task_snapshot))
         result['preflight'] = check
+        result['uncertainty'] = summarize_uncertainty(result, check)
         result['tissue_comparison'] = tissue_research.compare_tissues(result['entries'])
         result['time_windows'] = time_course.summarize(result)
         result['pair_research'] = pair_research.research_view(result)
