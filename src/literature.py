@@ -7,12 +7,27 @@ from pathlib import Path
 from tkinter.scrolledtext import ScrolledText
 from src.data_exchange import choose_json
 
+EVIDENCE_TYPES = ('缺失或未知', '观察或实验测量', '临床研究报告', '权威资料或指南',
+                  '文献机制', '参数化资料', '用户自定义参数', '合成或示例数据', '假设情景')
+
+
+def evidence_status(record):
+    kind = record.get('证据类型') or EVIDENCE_TYPES[0]
+    reviewed = record.get('复核进度') == '人工已复核'
+    if record.get('摘录方式') == '自动提取' and not reviewed:
+        return f'自动提取待复核 · {kind}'
+    if kind == '参数化资料':
+        return '经审核的参数化资料' if reviewed else '参数化资料待复核'
+    return kind
+
+
 FIELDS = {
     '文献题名': (), '引用信息或标识符': (), '原文定位': (), '关键数据与单位': (),
     '文献结论': (), '研究方法': (), '局限与适用范围': (),
     '支持或冲突的文献及理由': (), '依赖本条的参数': (), '依赖本条的研究结论': (),
     '摘录方式': ('人工摘录', '自动提取'), '复核进度': ('未完成提取', '待人工复核', '人工已复核'),
-    '复核人': (), '来源名称': (), '来源类型': (), '发布或更新时间': (),
+    '证据类型': EVIDENCE_TYPES, '来源可靠性与依据': (), '研究设计质量与依据': (),
+    '当前人群适用性': (), '参数不确定性': (), '复核人': (), '来源名称': (), '来源类型': (), '发布或更新时间': (),
     '适用人群': (), '适用途径与制剂': (), '资料版本': (), '许可与再分发限制': (),
 }
 
@@ -35,19 +50,31 @@ def open_literature(parent, db, brief_id):
     win.transient(parent)
     win.grab_set()
     inputs = {}
-    for index, (label, choices) in enumerate(FIELDS.items()):
-        ttk.Label(win, text=label).grid(row=index, column=1, sticky='w', padx=8)
-        value = tk.StringVar(win)
-        inputs[label] = value
-        if choices:
-            field = ttk.Combobox(win, textvariable=value, values=choices, state='readonly')
-        else:
-            field = ttk.Entry(win, textvariable=value, width=65)
-        field.grid(row=index, column=2, sticky='ew')
+    tabs = ttk.Notebook(win)
+    tabs.grid(row=0, column=1, columnspan=2, rowspan=6, sticky='nsew')
+    groups = {
+        '文献摘录': list(FIELDS)[:12],
+        '证据评价': ['证据类型', '来源可靠性与依据', '研究设计质量与依据', '当前人群适用性', '参数不确定性', '复核人'],
+    }
+    groups['来源信息'] = [key for key in FIELDS if all(key not in group for group in groups.values())]
+    for title, labels in groups.items():
+        page = ttk.Frame(tabs)
+        tabs.add(page, text=title)
+        page.columnconfigure(1, weight=1)
+        for index, label in enumerate(labels):
+            choices = FIELDS[label]
+            ttk.Label(page, text=label).grid(row=index, column=0, sticky='w', padx=8)
+            value = tk.StringVar(win)
+            inputs[label] = value
+            if choices:
+                field = ttk.Combobox(page, textvariable=value, values=choices, state='readonly')
+            else:
+                field = ttk.Entry(page, textvariable=value, width=65)
+            field.grid(row=index, column=1, sticky='ew')
     win.columnconfigure(2, weight=1)
     pending = tk.BooleanVar(win)
     notes = tk.Listbox(win, width=38, exportselection=False)
-    notes.grid(row=1, column=0, rowspan=len(FIELDS)-1, sticky='nsew')
+    notes.grid(row=1, column=0, rowspan=5, sticky='nsew')
     rows = []
     active = None
 
@@ -65,7 +92,7 @@ def open_literature(parent, db, brief_id):
             if pending.get() and record['复核进度'] == '人工已复核':
                 continue
             rows.append((identity, record))
-            notes.insert('end', f"#{identity} [{record['复核进度']}] {record['文献题名']}")
+            notes.insert('end', f"#{identity} [{record['复核进度']} · {evidence_status(record)}] {record['文献题名']}")
 
     def select(_event):
         index = notes.curselection()
@@ -84,6 +111,10 @@ def open_literature(parent, db, brief_id):
         if record['复核进度'] == '人工已复核' and not all((record['复核人'], record['引用信息或标识符'])):
             messagebox.showinfo('缺少复核记录', '请填写复核人及可追溯的引用信息。', parent=win)
             return
+        if record['证据类型'] == '参数化资料' and record['复核进度'] == '人工已复核':
+            if not record['关键数据与单位'] or not record['原文定位']:
+                messagebox.showinfo('参数审核', '请填写关键参数与单位及原文定位。', parent=win)
+                return
         raw = json.dumps(record, ensure_ascii=False)
         try:
             with db:
@@ -144,8 +175,8 @@ def open_literature(parent, db, brief_id):
 
     notes.bind('<<ListboxSelect>>', select)
     ttk.Checkbutton(win, text='仅显示待处理文献', variable=pending, command=filter_notes).grid(row=0, column=0)
-    ttk.Button(win, text='来源版本历史', command=history).grid(row=len(FIELDS), column=1)
-    ttk.Button(win, text='新增文献', command=new).grid(row=len(FIELDS), column=0)
+    ttk.Button(win, text='来源版本历史', command=history).grid(row=6, column=1)
+    ttk.Button(win, text='新增文献', command=new).grid(row=6, column=0)
     def exchange(importing):
         try:
             if importing:
@@ -161,9 +192,11 @@ def open_literature(parent, db, brief_id):
                     raise ValueError('导入摘录需要题名和引用信息。')
                 if note.get('摘录方式') not in FIELDS['摘录方式']:
                     raise ValueError('请注明摘录方式。')
+                if note.get('证据类型', EVIDENCE_TYPES[0]) not in EVIDENCE_TYPES:
+                    raise ValueError('未知证据类型。')
                 new()
                 for key, field in inputs.items():
-                    field.set(note.get(key, ''))
+                    field.set(note.get(key, EVIDENCE_TYPES[0] if key == '证据类型' else ''))
                 inputs['复核进度'].set('待人工复核')
                 inputs['复核人'].set('')
             else:
@@ -177,9 +210,9 @@ def open_literature(parent, db, brief_id):
         except (ValueError, OSError, RecursionError) as exc:
             messagebox.showerror('文献交换失败', str(exc), parent=win)
 
-    ttk.Button(win, text='导入为待复核草稿', command=lambda: exchange(True)).grid(row=len(FIELDS)+1, column=0)
-    ttk.Button(win, text='导出当前摘录', command=lambda: exchange(False)).grid(row=len(FIELDS)+1, column=2)
-    ttk.Button(win, text='保存文献记录', command=save).grid(row=len(FIELDS), column=2)
+    ttk.Button(win, text='导入为待复核草稿', command=lambda: exchange(True)).grid(row=7, column=0)
+    ttk.Button(win, text='导出当前摘录', command=lambda: exchange(False)).grid(row=7, column=2)
+    ttk.Button(win, text='保存文献记录', command=save).grid(row=6, column=2)
     refresh()
     edit()
     parent.wait_window(win)
