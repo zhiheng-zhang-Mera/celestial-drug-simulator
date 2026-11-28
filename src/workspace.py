@@ -8,6 +8,7 @@ from tkinter import messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
 from src.research_briefs import open_briefs
+from src.scenario_dialog import open_scenarios
 
 
 def connect():
@@ -38,6 +39,7 @@ class Workspace(ttk.Frame):
         actions.pack(fill='x')
         ttk.Button(actions, text='新建或继续研究任务', command=self.open_task).pack(side='left')
         ttk.Button(actions, text='编辑方案 / 运行模拟', command=lambda: navigate('regimen')).pack(side='left')
+        ttk.Button(actions, text='情景保存与比较', command=lambda: open_scenarios(self, connect, regimen, navigate)).pack(side='left')
         ttk.Button(actions, text='刷新工作区', command=self.refresh).pack(side='left')
         ttk.Label(self, text='最近研究问题（双击继续）').pack(anchor='w', pady=(14, 2))
         self.briefs = tk.Listbox(self, height=5, exportselection=False)
