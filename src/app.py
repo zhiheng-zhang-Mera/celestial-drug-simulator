@@ -24,7 +24,7 @@ HELP_TEXTS = {
         '方案、生理或基因数据。状态文字只反映本机缓存/在线结果，不代表临床结论。'
     ),
     'nav': (
-        '两个页面分别是「人体作用」与「多药方案 / 联用机制」。切换只改变本机界面，不联网、'
+        '工作区可继续研究任务和查阅导出的报告。另有「人体作用」与「多药方案 / 联用机制」页面。切换只改变本机界面，不联网、'
         '不提交数据；选中物质或方案会在两个页面间共享，但不会上传到任何服务。'
     ),
 }
@@ -89,6 +89,7 @@ def build(window):
     nav.pack(side='left')
     from src.research_briefs import open_briefs
     tk.Button(nav_row, text='研究任务', command=lambda: open_briefs(window)).pack(side='left', padx=8)
+    nav.add('workspace', '工作区')
     nav.add('body', '人体作用')
     nav.add('regimen', '多药方案 / 联用机制')
     attach_help(nav_row, 'nav', HELP_TEXTS['nav'],
@@ -120,7 +121,11 @@ def build(window):
         frame.grid(row=0, column=0, sticky='nsew')
 
     def show(key):
-        (body_host if key == 'body' else regimen_host).tkraise()
+        if key == 'workspace':
+            workspace.refresh()
+            workspace.tkraise()
+        else:
+            (body_host if key == 'body' else regimen_host).tkraise()
 
     nav.on_change = show
 
@@ -141,7 +146,10 @@ def build(window):
     regimen.body = body
     body.pack(fill='both', expand=True)
     regimen.pack(fill='both', expand=True)
-    nav.select('body')
+    from src.workspace import Workspace
+    workspace = Workspace(stack, regimen, nav.select, catalog)
+    workspace.grid(row=0, column=0, sticky='nsew')
+    nav.select('workspace')
     return dict(window=window, nav=nav, body=body, regimen=regimen,
                 substance=substance_var, baseline=baseline_var, data=data_var)
 

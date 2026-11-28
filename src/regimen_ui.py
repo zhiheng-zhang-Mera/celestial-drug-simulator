@@ -999,6 +999,13 @@ class RegimenWorkspace(tk.Frame):
             try:
                 with open(path, 'w', encoding='utf-8') as stream:
                     json.dump(self.result, stream, ensure_ascii=False, indent=2, allow_nan=False)
+                import sqlite3
+                from src.workspace import remember_report
+                try:
+                    remember_report(path)
+                except (OSError, sqlite3.Error) as exc:
+                    self.status.set(f'报告已保存到 {path}；工作区索引更新失败：{exc}')
+                    return
                 self.status.set('已保存报告：' + path)
             except OSError as exc:
                 self.status.set(str(exc))

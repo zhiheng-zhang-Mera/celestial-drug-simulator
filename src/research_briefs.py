@@ -19,7 +19,7 @@ POPULATION_FIELDS = (
 )
 
 
-def open_briefs(parent):
+def open_briefs(parent, brief_id=None):
     import json
 
     folder = Path.home() / '.celestial-drug-simulator'
@@ -109,3 +109,10 @@ def open_briefs(parent):
     ttk.Button(dialog, text='保存研究任务', command=save).grid(row=len(FIELDS), column=2)
     dialog.bind('<Destroy>', lambda event: db.close() if event.widget is dialog else None)
     reload()
+    if brief_id is not None:
+        for index, row in enumerate(rows):
+            if row[0] == brief_id:
+                listing.selection_set(index)
+                listing.see(index)
+                edit(row)
+                break
