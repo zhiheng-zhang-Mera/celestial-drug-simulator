@@ -19,7 +19,7 @@ POPULATION_FIELDS = (
 )
 
 
-def open_briefs(parent, brief_id=None):
+def open_briefs(parent, brief_id=None, on_start=None):
     import json
 
     folder = Path.home() / '.celestial-drug-simulator'
@@ -41,7 +41,7 @@ def open_briefs(parent, brief_id=None):
     tabs = ttk.Notebook(dialog)
     tabs.grid(row=0, column=1, columnspan=2, rowspan=len(FIELDS), sticky='nsew')
     values = {}
-    for title, fields in [('研究问题', FIELDS), ('对象与人群', POPULATION_FIELDS)]:
+    for title, fields in [('研究问题', FIELDS), ('模拟设置', ('物质范围（单一或多个）', '关注的时间范围', '生理背景与外部条件', '关联项目或历史方案')), ('对象与人群', POPULATION_FIELDS)]:
         page = ttk.Frame(tabs)
         tabs.add(page, text=title)
         page.columnconfigure(1, weight=1)
@@ -95,8 +95,20 @@ def open_briefs(parent, brief_id=None):
             active = saved_id
             reload()
             listing.selection_set(next(i for i, row in enumerate(rows) if row[0] == active))
+            return active, record
         except sqlite3.Error as exc:
             messagebox.showerror('保存失败', str(exc), parent=dialog)
+
+    def start():
+        saved = save()
+        if saved is None:
+            return
+        identity, record = saved
+        dialog.destroy()
+        on_start(identity, record)
+
+    if on_start:
+        ttk.Button(dialog, text='保存并关联到当前方案', command=start).grid(row=len(FIELDS)+1, column=2)
 
     def new():
         listing.selection_clear(0, 'end')

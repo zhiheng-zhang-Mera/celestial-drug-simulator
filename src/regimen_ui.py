@@ -117,6 +117,7 @@ class RegimenWorkspace(tk.Frame):
         self.mail = queue.Queue()
         self.tabs = tabs
         self.on_data_state = on_data_state
+        self.task_snapshot = None
         self._report_labels = []
         self._build()
         self.after(100, self.poll)
@@ -482,6 +483,11 @@ class RegimenWorkspace(tk.Frame):
         self.refresh()
 
     # --------------------------------------------------------------- actions
+    def attach_task(self, identity, record):
+        self.task_snapshot = {'brief_id': identity, 'description': dict(record)}
+        self.invalidate()
+        self.status.set(f"已关联研究问题：{record['研究问题']}。请确认当前方案中的物质与研究范围一致。")
+
     def calculate(self):
         if self.busy:
             self.status.set('查询正在进行；输入变化后旧结果会自动作废。')
@@ -493,6 +499,13 @@ class RegimenWorkspace(tk.Frame):
         except (ValueError, OverflowError) as exc:
             self.status.set(str(exc))
             return
+        if self.task_snapshot:
+            result['research_task'] = copy.deepcopy(self.task_snapshot)
+            fields = self.task_snapshot['description']
+            missing = [name for name in ('主要终点', '关注的时间范围', '研究类型') if not fields.get(name)]
+            result['research_task']['limitations'] = [
+                f'{name}未指定；结果仅按当前方案展示，相关研究问题仍需人工解释。' for name in missing
+            ]
         self.busy = True
         generation = self.generation
         items = copy.deepcopy(self.rows)
@@ -535,6 +548,10 @@ class RegimenWorkspace(tk.Frame):
         inner = self.report.clear()
         self._report_labels = []
         wrap = self._report_wrap()
+        if result.get('research_task'):
+            task = result['research_task']
+            lines = [task['description']['研究问题'], *task['limitations']]
+            ui.text(inner, '\n'.join(lines), size=10, wraplength=wrap).pack(anchor='w')
         overview = report_model.overview_view(result, labels)
         individuals = report_model.individual_view(result, labels)
         interactions = report_model.interaction_view(result, labels)

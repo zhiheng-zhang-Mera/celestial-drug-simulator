@@ -28,6 +28,7 @@ def remember_report(path):
 class Workspace(ttk.Frame):
     def __init__(self, parent, regimen, navigate, catalog):
         super().__init__(parent, padding=18)
+        self.navigate = navigate
         self.regimen = regimen
         self.summary = tk.StringVar(self)
         ttk.Label(self, text='本机研究工作区').pack(anchor='w')
@@ -35,7 +36,7 @@ class Workspace(ttk.Frame):
         ttk.Label(self, textvariable=self.summary, wraplength=900).pack(anchor='w', pady=8)
         actions = ttk.Frame(self)
         actions.pack(fill='x')
-        ttk.Button(actions, text='新建或继续研究任务', command=lambda: open_briefs(self)).pack(side='left')
+        ttk.Button(actions, text='新建或继续研究任务', command=self.open_task).pack(side='left')
         ttk.Button(actions, text='编辑方案 / 运行模拟', command=lambda: navigate('regimen')).pack(side='left')
         ttk.Button(actions, text='刷新工作区', command=self.refresh).pack(side='left')
         ttk.Label(self, text='最近研究问题（双击继续）').pack(anchor='w', pady=(14, 2))
@@ -75,10 +76,17 @@ class Workspace(ttk.Frame):
             return
         self.summary.set(f'当前方案 · {names}\n模拟状态 · {reg.status.get()}\n待提取或复核的文献 · {pending} 条')
 
+    def open_task(self, brief_id=None):
+        def start(identity, record):
+            self.regimen.attach_task(identity, record)
+            self.navigate('regimen')
+
+        open_briefs(self, brief_id, on_start=start)
+
     def resume(self, _event):
         selected = self.briefs.curselection()
         if selected:
-            open_briefs(self, self.ids[selected[0]])
+            self.open_task(self.ids[selected[0]])
 
     def read_report(self, _event):
         selected = self.reports.curselection()

@@ -87,8 +87,7 @@ def build(window):
     nav_row.pack(fill='x')
     nav = SegmentedNav(nav_row, size=11, bg=palette['bg'])
     nav.pack(side='left')
-    from src.research_briefs import open_briefs
-    tk.Button(nav_row, text='研究任务', command=lambda: open_briefs(window)).pack(side='left', padx=8)
+    tk.Button(nav_row, text='研究任务', command=lambda: workspace.open_task()).pack(side='left', padx=8)
     nav.add('workspace', '工作区')
     nav.add('body', '人体作用')
     nav.add('regimen', '多药方案 / 联用机制')
