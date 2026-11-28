@@ -12,6 +12,7 @@ def source_scopes(db, brief_id):
     for identity, raw in db.execute('SELECT id,content FROM literature_notes WHERE brief_id=? ORDER BY id', (brief_id,)):
         note = json.loads(raw)
         scopes.append(dict(id=identity, title=note['文献题名'], citation=note.get('引用信息或标识符'),
+                           dependent_conclusion=note.get('依赖本条的研究结论'), parameter=note.get('依赖本条的参数'),
                            fields={key: note.get(key, '') for key in SCOPE_FIELDS}))
     return scopes
 

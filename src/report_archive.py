@@ -7,6 +7,8 @@ from tkinter import ttk, messagebox, filedialog
 from pathlib import Path
 
 from src.result_inspector import inspect_report
+from src.conclusion_trace import affected_reports
+from tkinter.scrolledtext import ScrolledText
 
 
 def archive_window(parent, connect, regimen, catalog_id, navigate=None):
@@ -112,6 +114,28 @@ def archive_window(parent, connect, regimen, catalog_id, navigate=None):
     listing.bind('<<ListboxSelect>>', detail)
     status = tk.StringVar(win, value='保存的快照包含本次方案、生理资料、运行结果和证据，仅存于本机。')
     ttk.Label(win, textvariable=status).pack(anchor='w')
+    search = ttk.Frame(win)
+    search.pack(fill='x')
+    query = tk.StringVar(win)
+    ttk.Label(search, text='来源、参数或机制名称').pack(side='left')
+    ttk.Entry(search, textvariable=query).pack(side='left', expand=True, fill='x')
+
+    def trace_changes():
+        if not query.get().strip():
+            return
+        hits = affected_reports(db, query.get())
+        viewer = tk.Toplevel(win)
+        viewer.title('可能受影响的归档结论')
+        body = ScrolledText(viewer, width=85, height=18, wrap='word')
+        body.pack(fill='both', expand=True)
+        body.insert('end', '\n'.join(hits) or '归档结论的已记录依赖中未找到匹配项。旧报告可能缺少完整追踪字段。')
+        body.configure(state='disabled')
+        viewer.transient(win)
+        viewer.grab_set()
+        win.wait_window(viewer)
+        win.grab_set()
+
+    ttk.Button(search, text='反查受影响的结论', command=trace_changes).pack(side='left')
     bar = ttk.Frame(win)
     bar.pack(fill='x')
     for label, callback in [('归档当前结果', save), ('查看历史快照', lambda: handle('inspect')),
