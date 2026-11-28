@@ -1,0 +1,35 @@
+"""Pre-run findings derived from the same input validation used by simulation."""
+from src.simulation import simulate
+
+
+def inspect_inputs(items, context):
+    try:
+        basis = simulate(items, context, inspect_only=True)
+    except (ValueError, TypeError, OverflowError, KeyError) as exc:
+        return {'blocked': True, 'scope': '输入需要修正', 'findings': [('阻断', str(exc))]}
+
+    findings = []
+    modes = set()
+    for entry in basis['entries']:
+        name = entry['name']
+        profile = entry.get('source_profile') or entry.get('parameter_source') or {}
+        synthetic = entry.get('model_mode') == 'synthetic'
+        modes.add('合成参数假设' if synthetic else '资料与方案描述')
+        if entry['kind'] == 'custom':
+            findings.append(('警告', f'{name}：身份待核对；仅保留本地描述。'))
+        if synthetic and not entry.get('source'):
+            findings.append(('警告', f'{name}：参数来源未填写，曲线仅可作为用户假设。'))
+        if entry.get('administration_events') or entry['route'] != 'iv_bolus' or not synthetic:
+            findings.append(('信息', f'{name}：本情景不计算该物质的暴露曲线。'))
+        if entry.get('preparation') and entry['preparation'] != profile.get('formulation'):
+            findings.append(('警告', f'{name}：录入制剂与资料制剂尚未确认匹配。'))
+        if profile:
+            findings.append(('信息', f"{name}：资料人群为「{profile.get('population') or '未注明'}」，需核对当前对象。"))
+        if entry.get('dose_mg') is None and not entry.get('administration_events'):
+            findings.append(('信息', f'{name}：剂量未提供，仅能查看定性资料。'))
+    findings.append(('警告', '资料冲突、有效期和人群适用性尚未独立核实；请按快照及来源复核。'))
+    if len(items) > 1:
+        findings.append(('警告', '两两证据不能确定整个组合的临床效应。'))
+    findings.append(('信息', '输入的实际给药记录仅为研究背景，本次不会估计临床观察效应。'))
+    return {'blocked': False, 'scope': '、'.join(sorted(modes)), 'findings': findings,
+            'snapshot_id': basis['snapshot_id']}

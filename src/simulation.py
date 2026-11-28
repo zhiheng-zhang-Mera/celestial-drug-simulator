@@ -19,7 +19,7 @@ def digest(value):
                              separators=(',', ':'), allow_nan=False).encode()).hexdigest()
 
 
-def simulate(items, context=None):
+def simulate(items, context=None, *, inspect_only=False):
     normalized_context = normalize_context(context)
     if not isinstance(items, list) or not 1 <= len(items) <= 32:
         raise ValueError('方案必须包含 1 到 32 种药物。')
@@ -78,6 +78,8 @@ def simulate(items, context=None):
         if kind == 'catalog': entry['source_profile'] = catalog['compounds'][compound_id]
         entries.append(entry)
         regimes.append(regimen)
+    if inspect_only:
+        return dict(entries=entries, snapshot_id=catalog['snapshot_id'])
     active_regimes=[r for r in regimes if r is not None]
     times = sorted({max((r.count - 1) * r.interval_h + 5 * r.half_life_h for r in active_regimes) * i / 100
                     for i in range(101)} | {i * r.interval_h for r in active_regimes for i in range(r.count)}) if active_regimes else []

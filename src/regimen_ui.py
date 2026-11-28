@@ -11,7 +11,9 @@ import json
 import queue
 import threading
 import tkinter as tk
-from tkinter import ttk, filedialog
+from tkinter import ttk, filedialog, messagebox
+from tkinter.scrolledtext import ScrolledText
+from src.preflight import inspect_inputs
 import webbrowser
 
 from src.simulation import simulate
@@ -534,6 +536,33 @@ class RegimenWorkspace(tk.Frame):
         if self.busy:
             self.status.set('查询正在进行；输入变化后旧结果会自动作废。')
             return
+        check = inspect_inputs(self.rows, self.context)
+        if check['blocked']:
+            reason = check['findings'][0][1]
+            self.status.set('运行被阻断：' + reason)
+            messagebox.showerror('运行前检查', reason, parent=self)
+            return
+        window = tk.Toplevel(self)
+        window.title('运行前检查')
+        window.transient(self.winfo_toplevel())
+        window.grab_set()
+        report = ScrolledText(window, height=16, width=76, wrap='word')
+        report.pack(fill='both', expand=True)
+        report.insert('end', f"本次范围：{check['scope']}\n资料快照：{check['snapshot_id']}\n\n")
+        for level, detail in check['findings']:
+            report.insert('end', f'[{level}] {detail}\n')
+        report.configure(state='disabled')
+        controls = ttk.Frame(window)
+        controls.pack(fill='x')
+        ttk.Button(controls, text='返回修改', command=window.destroy).pack(side='left')
+
+        def proceed():
+            window.destroy()
+            self.run_checked(check)
+
+        ttk.Button(controls, text='按上述范围运行', command=proceed).pack(side='right')
+
+    def run_checked(self, check):
         self.invalidate()
         self.results.select('report')
         try:
@@ -541,6 +570,7 @@ class RegimenWorkspace(tk.Frame):
         except (ValueError, OverflowError) as exc:
             self.status.set(str(exc))
             return
+        result['preflight'] = check
         if self.task_snapshot:
             result['research_task'] = copy.deepcopy(self.task_snapshot)
             fields = self.task_snapshot['description']
@@ -590,6 +620,8 @@ class RegimenWorkspace(tk.Frame):
         inner = self.report.clear()
         self._report_labels = []
         wrap = self._report_wrap()
+        if result.get('preflight'):
+            ui.text(inner, '本次解释范围：' + result['preflight']['scope'], size=10, wraplength=wrap).pack(anchor='w')
         if result.get('research_task'):
             task = result['research_task']
             lines = [task['description']['研究问题'], *task['limitations']]
