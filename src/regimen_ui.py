@@ -14,7 +14,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from tkinter.scrolledtext import ScrolledText
 from src.preflight import inspect_inputs
-from src import pair_research
+from src import pair_research, time_course
 from src.system_relations import SYSTEM_STAGES, system_view, describe_systems
 from src.action_chain import STAGES, RELATIONS, read_annotations, build_chains, describe as describe_chain
 from src.result_help import open_reading_guide
@@ -130,6 +130,8 @@ def editor_item(values, route, custom=False, advanced=False, category='medicine'
     read_annotations(item['relation_text'])
     item['interaction_text'] = values.get('interaction_text', '')
     pair_research.parse(item['interaction_text'])
+    item['window_text'] = values.get('window_text', '')
+    time_course.windows(item['window_text'])
     origin = values.get('schedule_origin', '假设')
     text = values.get('event_text', '')
     events = parse_events(text, origin)
@@ -277,6 +279,9 @@ class RegimenWorkspace(tk.Frame):
         ttk.Label(timeline.body, text='日期可留空；填写示例 2026-11-28T09:00+08:00。相对小时从起始时刻起算。').pack(anchor='w')
         self.event_text = tk.Text(timeline.body, height=4, width=72)
         self.event_text.pack(fill='x')
+        ttk.Label(timeline.body, text='研究观察窗口（可选），每行：名称 | 起始小时 | 截止小时').pack(anchor='w')
+        self.window_text = tk.Text(timeline.body, height=2, width=72)
+        self.window_text.pack(fill='x')
         relations = ui.Disclosure(more, '研究作用关系与分类依据', bg=PAPER['surface'])
         relations.pack(fill='x')
         ttk.Label(relations.body, text='每行：环节 | 起点 | 终点 | 关系分类 | 分类依据 | 来源定位 | 条件 | 不确定性').pack(anchor='w')
@@ -510,6 +515,7 @@ class RegimenWorkspace(tk.Frame):
             values = {k: v.get() for k, v in self.variables.items()}
             values['interaction_text'] = self.interaction_text.get('1.0', 'end-1c')
             values['relation_text'] = self.relation_text.get('1.0', 'end-1c')
+            values['window_text'] = self.window_text.get('1.0', 'end-1c')
             values['event_text'] = self.event_text.get('1.0', 'end-1c')
             item = editor_item(values,
                                ROUTES[self.route.get()], self.custom.get(), self.advanced.get(),
@@ -558,6 +564,8 @@ class RegimenWorkspace(tk.Frame):
         self.interaction_text.insert('1.0', item.get('interaction_text', ''))
         self.relation_text.delete('1.0', 'end')
         self.relation_text.insert('1.0', item.get('relation_text', ''))
+        self.window_text.delete('1.0', 'end')
+        self.window_text.insert('1.0', item.get('window_text', ''))
         self.event_text.delete('1.0', 'end')
         self.event_text.insert('1.0', item.get('event_text', ''))
         self.variables['schedule_origin'].set(item.get('schedule_origin', '假设'))
@@ -630,6 +638,7 @@ class RegimenWorkspace(tk.Frame):
             return
         result['run_inputs'] = copy.deepcopy(dict(rows=self.rows, context=self.context, task=self.task_snapshot))
         result['preflight'] = check
+        result['time_windows'] = time_course.summarize(result)
         result['pair_research'] = pair_research.research_view(result)
         if self.task_snapshot:
             result['research_task'] = copy.deepcopy(self.task_snapshot)
@@ -743,6 +752,10 @@ class RegimenWorkspace(tk.Frame):
             details = ui.Disclosure(inner, '成分关联与组合证据覆盖', bg=PAPER['surface'])
             details.pack(fill='x')
             ui.text(details.body, '\n'.join(lines), size=9, wraplength=wrap).pack(anchor='w')
+        if result.get('time_windows'):
+            panel = ui.Disclosure(inner, '时间窗口与方案过渡', bg=PAPER['surface'])
+            panel.pack(fill='x')
+            ui.text(panel.body, time_course.describe(result['time_windows']), size=9, wraplength=wrap).pack(anchor='w')
         pair_view = result.get('pair_research', {})
         if pair_view.get('pairs') or pair_view.get('unmatched'):
             panel = ui.Disclosure(inner, '联用研究层面与假设', bg=PAPER['surface'])
