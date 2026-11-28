@@ -11,6 +11,13 @@ FIELDS = (
 )
 
 
+POPULATION_FIELDS = (
+    '纳入条件', '排除条件', '人口学特征', '已记录的生理特征', '疾病或相关状态',
+    '对象来源', '资料质量', '人群代表性', '适用范围', '数据层级',
+    '缺失数据', '测量不确定性',
+)
+
+
 def open_briefs(parent):
     import json
 
@@ -30,12 +37,24 @@ def open_briefs(parent):
     dialog.grab_set()
     listing = tk.Listbox(dialog, width=32, exportselection=False)
     listing.grid(row=0, column=0, rowspan=len(FIELDS), sticky='nsew')
-    values = []
-    for index, label in enumerate(FIELDS):
-        ttk.Label(dialog, text=label).grid(row=index, column=1, sticky='w', padx=8)
-        value = tk.StringVar(dialog)
-        ttk.Entry(dialog, textvariable=value, width=55).grid(row=index, column=2, sticky='ew')
-        values.append(value)
+    tabs = ttk.Notebook(dialog)
+    tabs.grid(row=0, column=1, columnspan=2, rowspan=len(FIELDS), sticky='nsew')
+    values = {}
+    for title, fields in [('研究问题', FIELDS), ('对象与人群', POPULATION_FIELDS)]:
+        page = ttk.Frame(tabs)
+        tabs.add(page, text=title)
+        page.columnconfigure(1, weight=1)
+        for row, label in enumerate(fields):
+            ttk.Label(page, text=label).grid(row=row, column=0, sticky='w', padx=8)
+            value = tk.StringVar(dialog)
+            if label == '数据层级':
+                widget = ttk.Combobox(page, textvariable=value, state='readonly',
+                                      values=('未提供', '个体记录', '群体统计', '混合资料'))
+                value.set('未提供')
+            else:
+                widget = ttk.Entry(page, textvariable=value, width=55)
+            widget.grid(row=row, column=1, sticky='ew')
+            values[label] = value
     dialog.columnconfigure(2, weight=1)
     rows = []
     active = None
@@ -49,8 +68,8 @@ def open_briefs(parent):
     def edit(item=None):
         nonlocal active
         active, record = (None, {}) if item is None else (item[0], json.loads(item[1]))
-        for name, value in zip(FIELDS, values):
-            value.set(record.get(name, ''))
+        for name, value in values.items():
+            value.set(record.get(name, '未提供' if name == '数据层级' else ''))
 
     def select(_event):
         selected = listing.curselection()
@@ -59,7 +78,7 @@ def open_briefs(parent):
 
     def save():
         nonlocal active
-        record = {name: value.get().strip() for name, value in zip(FIELDS, values)}
+        record = {name: value.get().strip() for name, value in values.items()}
         if not record[FIELDS[0]]:
             messagebox.showinfo('研究任务', '请先填写研究问题。', parent=dialog)
             return
