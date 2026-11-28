@@ -14,6 +14,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from tkinter.scrolledtext import ScrolledText
 from src.preflight import inspect_inputs
+from src.action_chain import build_chains, describe as describe_chain
 from src.result_help import open_reading_guide
 from src.exposure_explorer import open_exposure
 from src.combination import summarize as combination_summary
@@ -622,6 +623,7 @@ class RegimenWorkspace(tk.Frame):
                 from src.drug_library import analyze_labels
                 result['label_analysis'] = analyze_labels(items, online=online)
                 result['combination_coverage'] = combination_summary(result)
+                result['action_chains'] = build_chains(result)
                 self.mail.put((generation, result, None))
             except Exception as exc:  # the worker must always answer the UI
                 self.mail.put((generation, result, str(exc) or type(exc).__name__))
@@ -690,6 +692,8 @@ class RegimenWorkspace(tk.Frame):
                 ui.text(inner, '\n'.join(lines), size=9, wraplength=wrap).pack(anchor='w')
         overview = report_model.overview_view(result, labels)
         individuals = report_model.individual_view(result, labels)
+        for person, chain in zip(individuals, result.get('action_chains', [])):
+            person['action_chain'] = chain
         interactions = report_model.interaction_view(result, labels)
 
         # 1. 方案总览 --------------------------------------------------------
@@ -797,6 +801,10 @@ class RegimenWorkspace(tk.Frame):
 
         meta = tk.Frame(card, bg=base)
         meta.pack(fill='x', pady=(3, 0))
+        if person.get('action_chain'):
+            disclosure = ui.Disclosure(card, '逐环节查看作用链与证据', bg=base)
+            disclosure.pack(fill='x')
+            ui.text(disclosure.body, describe_chain(person['action_chain']), size=9, wraplength=wrap).pack(anchor='w')
         if person['source_url']:
             ui.FlatButton(meta, '打开来源原文 ↗', kind='link',
                           command=lambda url=person['source_url']: webbrowser.open(url)).pack(
