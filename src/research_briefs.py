@@ -4,6 +4,7 @@ import tkinter as tk
 from src.hypotheses import open_hypotheses
 from src.literature import open_literature
 from src.source_scope import source_scopes
+from src.research_project import open_project
 from pathlib import Path
 from tkinter import messagebox, ttk
 
@@ -118,6 +119,7 @@ def open_briefs(parent, brief_id=None, on_start=None):
 
     ttk.Button(dialog, text='研究假设与历史', command=lambda: open_hypotheses(dialog, db, active)).grid(row=len(FIELDS), column=1)
     ttk.Button(dialog, text='文献与研究记录', command=lambda: open_literature(dialog, db, active)).grid(row=len(FIELDS)+1, column=1)
+    ttk.Button(dialog, text='项目空间', command=lambda: open_project(dialog, db, active)).grid(row=len(FIELDS)+1, column=0)
     listing.bind('<<ListboxSelect>>', select)
     ttk.Button(dialog, text='新建研究任务', command=new).grid(row=len(FIELDS), column=0)
     ttk.Button(dialog, text='保存研究任务', command=save).grid(row=len(FIELDS), column=2)
