@@ -20,6 +20,11 @@ def open_domains(parent, catalog):
         view.insert('end', f"可查来源记录 {len(module['available'])} 条；缺失引用：{'、'.join(module['missing']) or '无'}\n")
         for study in module['available']:
             view.insert('end', json.dumps(study, ensure_ascii=False, indent=2) + '\n')
+    view.insert('end', '\n候选研究方向（尚待评估，不代表已支持，顺序不表示优先级）\n')
+    for direction in ('一般药理与药代动力学', '心血管药理', '内分泌与生殖系统', '代谢与体重调节',
+                      '神经与精神药理', '免疫与炎症', '肿瘤药理', '感染与抗微生物治疗',
+                      '皮肤与组织药理', '肝肾功能与药物处置', '营养、补充剂和食物相关相互作用'):
+        view.insert('end', f'· {direction}\n')
     if not modules:
         view.insert('end', '尚无可加载的领域资料。\n')
     view.insert('end', '\n'.join(issues))
