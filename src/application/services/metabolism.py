@@ -132,3 +132,33 @@ def review_identity(record):
 
 def review(record, state, reason, reviewer):
     record_review(*review_identity(record), state, reason, reviewer)
+
+def joint_profile(record, time_h):
+    from src.backend.pharmacokinetics.metabolite_profile import profile
+    if record['来源'] != 'Manual Research' or record['资料类别'] != '研究断言':
+        raise ValueError('请选择含完整研究参数的人工来源记录。')
+    evidence = record['资料']
+    conditions = evidence.get('conditions', {})
+    history = review_history(*review_identity(record))
+    if (not history or history[0][0] != 'VERIFIED' or evidence['evidence_type'] != 'clinical'
+            or evidence['predicate'] != 'converts_to'):
+        raise ValueError('定量入口要求已人工复核的人体研究转化记录。')
+    for field in ('population','formulation','route','parameter_citations','model_validation','uncertainty'):
+        if not conditions.get(field):
+            raise ValueError(f'缺少原研究条件或验证信息：{field}')
+    parameters = conditions.get('kinetics', {})
+    if conditions['route'] != 'iv_bolus' or parameters.get('parent_id') != evidence['subject']['id']:
+        raise ValueError('途径或母体身份不匹配。')
+    products = parameters.get('metabolites', [])
+    if not isinstance(products, list) or evidence['object']['id'] not in [p.get('id') for p in products if isinstance(p,dict)]:
+        raise ValueError('参数与来源代谢物不匹配。')
+    citations = conditions['parameter_citations']
+    if not isinstance(citations,dict):
+        raise ValueError('每个使用的参数必须登记文献位置。')
+    required = ['initial_umol','parent_volume_l','parent_other_loss_h']
+    required.extend(f"{p['id']}.{field}" for p in products if isinstance(p,dict) and 'id' in p
+                    for field in ('formation_h','loss_h','volume_l'))
+    if any(not str(citations.get(key) or '').strip() for key in required):
+        raise ValueError('母体或代谢物参数缺少逐项出处。')
+    return dict(profile(parameters,time_h), 证据=evidence['citation'], 条件=conditions,
+                快照=record['文件 SHA-256'], 复核=history[0])

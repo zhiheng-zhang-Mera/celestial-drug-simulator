@@ -5,7 +5,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 from tkinter.scrolledtext import ScrolledText
 
 from src.application.contracts.simulation import TaskState
-from src.application.services.metabolism import KINDS, SOURCES, TABLES, find, import_xml, inspect_record, review, activate, versions
+from src.application.services.metabolism import KINDS, SOURCES, TABLES, find, import_xml, inspect_record, joint_profile, review, activate, versions
 from src.application.tasks.manager import TaskManager
 
 
@@ -128,5 +128,20 @@ def open_metabolism(parent):
             except ValueError as exc:
                 messagebox.showerror('复核未保存', str(exc), parent=win)
     ttk.Button(footer, text='复核所选事实', command=add_review).pack(side='right')
+    def calculate_profile():
+        if not listing.curselection():
+            return
+        item = records[listing.curselection()[0]]
+        time_h = simpledialog.askfloat('原研究参数定量分析', '计算时间（小时）', parent=win, minvalue=0.0)
+        if time_h is None:
+            return
+        try:
+            output = joint_profile(item, time_h)
+        except (ValueError, ArithmeticError, TypeError) as exc:
+            messagebox.showinfo('定量条件不足', str(exc), parent=win)
+            return
+        detail.delete('1.0', 'end')
+        detail.insert('end', json.dumps(output, ensure_ascii=False, indent=2))
+    ttk.Button(footer, text='研究参数联合分析', command=calculate_profile).pack(side='right')
     listing.bind('<<ListboxSelect>>', select)
     page(0)
