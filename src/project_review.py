@@ -73,7 +73,7 @@ def open_review(parent, db, brief_id, item):
         if not public:
             messagebox.showinfo('分享摘录', '请先填写可分享摘录。', parent=win)
             return
-        if not messagebox.askokcancel('核对将导出的全文', public, parent=win):
+        if not messagebox.askokcancel('核对将导出的全文', '请核对对象去标识化、研究授权和来源再分发许可。导出全文如下：\n\n' + public, parent=win):
             return
         path = filedialog.asksaveasfilename(parent=win, defaultextension='.txt', filetypes=[('文本', '*.txt')])
         if path:

@@ -43,7 +43,8 @@ def open_briefs(parent, brief_id=None, on_start=None):
     tabs = ttk.Notebook(dialog)
     tabs.grid(row=0, column=1, columnspan=2, rowspan=len(FIELDS), sticky='nsew')
     values = {}
-    for title, fields in [('研究问题', FIELDS), ('模拟设置', ('物质范围（单一或多个）', '关注的时间范围', '生理背景与外部条件', '关联项目或历史方案')), ('对象与人群', POPULATION_FIELDS)]:
+    for title, fields in [('研究问题', FIELDS), ('模拟设置', ('物质范围（单一或多个）', '关注的时间范围', '生理背景与外部条件', '关联项目或历史方案')), ('对象与人群', POPULATION_FIELDS),
+                          ('授权与伦理', ('研究对象代号（去标识化）', '授权依据与用途范围', '伦理审批编号或说明', '数据使用条件', '允许分享的资料范围'))]:
         page = ttk.Frame(tabs)
         tabs.add(page, text=title)
         page.columnconfigure(1, weight=1)
