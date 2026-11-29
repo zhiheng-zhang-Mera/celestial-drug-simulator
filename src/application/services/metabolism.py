@@ -66,8 +66,14 @@ VIEWS = {'知识浏览': (), '通路与反应': ('通路','通路成员','反应
          '研究假设': ('研究断言',)}
 
 
+def source_inventory():
+    from src.knowledge.licensing import OFFICIAL, source_status
+    active = {p: {'文件':f,'哈希':h,'导入时间':t,'许可登记':grant_for(p,h)} for p,h,f,t,current in versions() if current}
+    return [source_status(name,active.get(name)) for name in OFFICIAL]
+
+
 def find(query, kind='', offset=0, view='知识浏览'):
-    rows = search(query, kind, offset, VIEWS[view])
+    rows = search(query, kind, offset, VIEWS[view], view == '研究假设')
     records = []
     for provider, accession, name, relation, partner, raw, version, filename, digest, imported in rows[:50]:
         details = json.loads(raw)

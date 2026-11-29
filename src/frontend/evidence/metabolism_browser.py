@@ -5,7 +5,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 from tkinter.scrolledtext import ScrolledText
 
 from src.application.contracts.simulation import TaskState
-from src.application.services.metabolism import VIEWS, KINDS, SOURCES, TABLES, find, import_xml, inspect_record, joint_profile, review, activate, versions
+from src.application.services.metabolism import VIEWS, KINDS, SOURCES, TABLES, find, import_xml, inspect_record, joint_profile, review, activate, versions, source_inventory
 from src.application.tasks.manager import TaskManager
 
 
@@ -32,10 +32,17 @@ def open_metabolism(parent):
         choose = filedialog.askopenfilenames if provider.get() in TABLES else filedialog.askopenfilename
         path = choose(parent=win, title='选择本机数据库导出文件', filetypes=[(provider.get(), TABLES[provider.get()][1])] if provider.get() in TABLES else [('XML', '*.xml')])
         if path:
+            mode = 'Local Licensed Data'
+            if provider.get() == 'DrugBank':
+                mode = simpledialog.askstring('DrugBank 接入模式','Academic 或 Licensed', parent=win)
+                if mode not in ('Academic','Licensed'):
+                    return
+            if provider.get() == 'Manual Research':
+                mode = 'Manual Research'
             basis = simpledialog.askstring('本机使用授权', '填写该文件的许可名称、版本或授权依据：', parent=win)
             if not basis or not basis.strip():
                 return
-            job.submit((provider.get(), path, 'Local Licensed Data', basis.strip()))
+            job.submit((provider.get(), path, mode, basis.strip()))
             importer.configure(state='disabled')
             status.set('正在建立本机索引…')
             win.after(150, poll)
@@ -63,6 +70,10 @@ def open_metabolism(parent):
         dialog = tk.Toplevel(win)
         dialog.title('本地知识快照')
         snapshots = versions()
+        info = ScrolledText(dialog, height=10, width=95, wrap='word')
+        info.pack(fill='both', expand=True)
+        info.insert('end', json.dumps(source_inventory(),ensure_ascii=False,indent=2))
+        info.configure(state='disabled')
         choices = tk.Listbox(dialog, width=110)
         choices.pack(fill='both', expand=True)
         for source, digest, filename, stamp, active in snapshots:

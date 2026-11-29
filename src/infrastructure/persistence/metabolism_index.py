@@ -117,10 +117,12 @@ def replace(provider, filename, rows, digest, mode="本地资料", basis="历史
     return count
 
 
-def search(query, kind, offset, categories=()):
+def search(query, kind, offset, categories=(), hypotheses=False):
     term = '%' + query.strip().replace('!', '!!').replace('%', '!%').replace('_', '!_') + '%'
     pair = [value.strip().upper() for value in query.split('+')]
     if len(pair) == 2 and all(re.fullmatch(r'DB[0-9]+', value) for value in pair):
+        if categories and '药物相互作用' not in categories:
+            return []
         with closing(connect()) as db:
             return db.execute("""SELECT f.provider, accession, name, kind, partner, details, version,
                 filename, digest, imported FROM facts f JOIN imports i ON i.provider=f.provider
@@ -131,6 +133,8 @@ def search(query, kind, offset, categories=()):
     condition = ''
     if categories:
         condition = ' AND kind IN (' + ','.join('?' for _ in categories) + ')'
+    if hypotheses:
+        condition += " AND json_extract(details,'$.evidence_type')='research_hypothesis'"
     with closing(connect()) as db:
         return db.execute(f"""SELECT f.provider, accession, name, kind, partner, details, version,
             filename, digest, imported FROM facts f JOIN imports i ON i.provider=f.provider
