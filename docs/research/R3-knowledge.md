@@ -8,3 +8,7 @@
 - 导入成功后替换同来源的旧索引；原始 XML、另一来源的索引和既有研究报告各自保留。参考浓度的样本、单位、研究人群和引用与原值共同展示。当前模拟器不会自动采用这些参考值作为个体参数。
 
 来源说明见 [DrugBank 数据发布页](https://go.drugbank.com/releases/latest) 和 [HMDB 下载页](https://hmdb.ca/downloads)。
+
+## 人工研究断言
+
+在来源列表选择 Manual Research，导入 UTF-8 JSONL，每行一个对象。每个主体和客体均提供带命名空间的 id、实体 type 和名称 name。还需填写 predicate、evidence_type、citation、source_version 和 source_record。conditions 可保存 population、route、formulation、dose、specimen、assay、statistic 和 uncertainty 等原始条件。同一药物的盐型、制剂、实际给药途径分别登记。研究者提出的假设使用 research_hypothesis。允许值见 `src/knowledge/model.py`。来源复核意见与当时的快照绑定。

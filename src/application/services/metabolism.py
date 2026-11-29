@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from src.backend.simulation.engine import load_catalog
 from hashlib import file_digest, sha256
+from src.external.manual_research import research_rows
 from src.external import reference_tables
 from src.external.smdb import serum_record
 from src.external.smpdb import pathway_rows
@@ -13,7 +14,7 @@ from src.shared.substance_profiles import resolve_name
 
 SOURCES = {'DrugBank': ('drugbank', 'drug', drug_record), 'HMDB': ('hmdb', 'metabolite', metabolite_record),
            'SMDB': ('hmdb', 'metabolite', serum_record), 'SMPDB': None}
-TABLES = {'SMPDB': (pathway_rows, '*.csv'), 'PubChem': (reference_tables.pubchem, '*.json'),
+TABLES = {'Manual Research': (research_rows, '*.jsonl'), 'SMPDB': (pathway_rows, '*.csv'), 'PubChem': (reference_tables.pubchem, '*.json'),
           'UniProt': (reference_tables.uniprot, '*.tsv'), 'Rhea': (reference_tables.rhea, '*.tsv'),
           'Reactome': (reference_tables.reactome, '*.txt'), 'KEGG': (reference_tables.kegg, '*.txt'),
           'ChEBI': (reference_tables.chebi, '*.obo')}
@@ -23,7 +24,7 @@ SOURCE_URL = {'DrugBank': 'https://go.drugbank.com/drugs/', 'HMDB': 'https://hmd
               'PubChem': 'https://pubchem.ncbi.nlm.nih.gov/compound/', 'UniProt': 'https://www.uniprot.org/uniprotkb/',
               'Reactome': 'https://reactome.org/content/detail/', 'KEGG': 'https://www.kegg.jp/entry/',
               'Rhea': 'https://www.rhea-db.org/rhea/', 'ChEBI': 'https://www.ebi.ac.uk/chebi/'}
-KINDS = ('药物身份', '药物相互作用', '药物与酶', '药物靶点', '转运蛋白', '生物转化', '通路', '代谢物身份', '参考浓度', '异常观察浓度', '代谢物关联蛋白', '通路成员', '化学实体', '蛋白质', '编码基因', '反应')
+KINDS = ('药物身份', '药物相互作用', '药物与酶', '药物靶点', '转运蛋白', '生物转化', '通路', '代谢物身份', '参考浓度', '异常观察浓度', '代谢物关联蛋白', '通路成员', '化学实体', '蛋白质', '编码基因', '反应', '研究断言')
 
 
 def import_xml(request):
@@ -57,8 +58,8 @@ def inspect_record(record):
     result = dict(record)
     result['授权登记'] = grant_for(provider, record['文件 SHA-256']) or '旧版快照未登记'
     result['复核历史'] = review_history(*review_identity(record))
-    result['来源页面'] = SOURCE_URL[provider] + accession
-    result['两步关系网络（最多80条）'] = neighbors(f'{provider}:{accession}')
+    result['来源页面'] = SOURCE_URL[provider] + accession if provider in SOURCE_URL else record['资料'].get('citation')
+    result['两步关系网络（最多80条）'] = neighbors(accession if provider == 'Manual Research' else f'{provider}:{accession}')
     details = record['资料']
     if record['资料类别'] == '药物相互作用':
         catalog = load_catalog()
