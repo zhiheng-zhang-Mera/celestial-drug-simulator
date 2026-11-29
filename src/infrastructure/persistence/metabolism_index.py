@@ -206,6 +206,11 @@ def report_references(compounds):
                 ORDER BY predicate,object LIMIT 51""", ('DrugBank:' + accession,)).fetchall()
             matches[compound] = {'身份状态': 'PROVISIONAL', '名称候选': accession, '关系索引': refs[:50],
                                  '截断': len(refs)>50}
+        candidates = {record['名称候选']: record for record in matches.values() if '名称候选' in record}
+        for accession, record in candidates.items():
+            record['方案内直接配对'] = [target for target in candidates if target != accession and db.execute(
+                "SELECT 1 FROM facts WHERE provider='DrugBank' AND accession=? AND kind='药物相互作用' AND partner=? LIMIT 1",
+                (accession, target)).fetchone()]
         return {'状态': '本机参考', '来源版本': sources, '匹配': matches}
 
 def review_history(provider, digest, key):

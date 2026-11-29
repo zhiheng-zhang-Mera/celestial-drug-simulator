@@ -1,7 +1,7 @@
 """Append-only local report snapshots."""
 from src.application.services.research_session import open_session
 from src.application.services.reports import (
-    affected_reports,
+    affected_reports, exportable_report,
     reassessment,
     render as render_peer_report,
     report_archive_ensure_archive,
@@ -103,7 +103,7 @@ def archive_window(parent, connect, regimen, catalog_id, navigate=None):
                 path = filedialog.asksaveasfilename(parent=win, defaultextension='.txt', filetypes=[('文本报告', '*.txt')])
                 if not path:
                     return
-                content = render_peer_report(title, tags, notes, saved, revision, report)
+                content = render_peer_report(title, tags, notes, saved, revision, exportable_report(report))
                 Path(path).write_text(content, encoding='utf-8')
         except (OSError, StorageError, ValueError, KeyError) as exc:
             messagebox.showerror('报告操作失败', str(exc), parent=win)

@@ -8,11 +8,20 @@ from src.backend.simulation.engine import simulate
 from src.infrastructure.persistence.repositories import report_archive as report_archive_store
 
 
+def exportable_report(report):
+    knowledge = report.get('pharmacology_knowledge')
+    if not knowledge:
+        return report
+    provenance = {key: knowledge[key] for key in ('状态','来源版本') if key in knowledge}
+    provenance['分发范围'] = '仅来源标识、时间与版本；许可资料和派生关系保留在本机研究快照。'
+    return dict(report, pharmacology_knowledge=provenance)
+
+
 def export_report(request: ReportExport) -> str | None:
     from src.infrastructure.filesystem.json_storage import write_json
     from src.infrastructure.persistence.connection import remember_report
     from src.infrastructure.persistence.errors import StorageError
-    write_json(request.path, request.report)
+    write_json(request.path, exportable_report(request.report))
     try:
         remember_report(request.path)
     except (OSError, StorageError) as exc:
