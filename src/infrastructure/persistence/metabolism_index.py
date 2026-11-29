@@ -16,6 +16,10 @@ def connect():
     db.executescript("""
         CREATE TABLE IF NOT EXISTS imports(provider TEXT PRIMARY KEY, filename TEXT, digest TEXT, imported TEXT);
         CREATE TABLE IF NOT EXISTS facts(provider TEXT, accession TEXT, name TEXT, kind TEXT, partner TEXT, details TEXT, version TEXT);
+        CREATE TABLE IF NOT EXISTS links(ref TEXT,provider TEXT,accession TEXT,PRIMARY KEY(ref,provider,accession));
+        CREATE INDEX IF NOT EXISTS links_origin ON links(provider,accession);
+        CREATE TABLE IF NOT EXISTS studies(pmid TEXT,provider TEXT,fact_id INTEGER,PRIMARY KEY(pmid,provider,fact_id));
+        CREATE INDEX IF NOT EXISTS studies_provider ON studies(provider);
         CREATE TABLE IF NOT EXISTS edges(provider TEXT, accession TEXT, subject TEXT, predicate TEXT, object TEXT, fact_id INTEGER);
         CREATE INDEX IF NOT EXISTS edges_from ON edges(subject);
         CREATE INDEX IF NOT EXISTS edges_to ON edges(object);
@@ -52,11 +56,19 @@ def versions():
 
 
 def rebuild_edges(db, provider):
+    from src.knowledge.identity import references, studies
     from src.knowledge.relationships import assertions
+    for table in ('links','studies'):
+        db.execute(f'DELETE FROM {table} WHERE provider=?', (provider,))
     db.execute('DELETE FROM edges WHERE provider=?', (provider,))
     for rowid, accession, kind, partner, raw in db.execute(
             'SELECT rowid,accession,kind,partner,details FROM facts WHERE provider=?', (provider,)):
-        for subject, predicate, target in assertions(provider, accession, kind, partner, json.loads(raw)):
+        detail = json.loads(raw)
+        db.executemany('INSERT OR IGNORE INTO links VALUES(?,?,?)',
+                       [(ref,provider,accession) for ref in references(provider, accession, kind, detail)])
+        db.executemany('INSERT OR IGNORE INTO studies VALUES(?,?,?)',
+                       [(pmid,provider,rowid) for pmid in studies(detail)])
+        for subject, predicate, target in assertions(provider, accession, kind, partner, detail):
             db.execute('INSERT INTO edges VALUES(?,?,?,?,?,?)', (provider, accession, subject, predicate, target, rowid))
 
 
@@ -194,3 +206,13 @@ def record_review(provider, digest, key, state, reason, reviewer):
 def grant_for(provider, digest):
     with closing(connect()) as db:
         return db.execute('SELECT mode,basis FROM grants WHERE provider=? AND digest=?', (provider,digest)).fetchone()
+
+def cross_sources(provider, accession, pmids):
+    with closing(connect()) as db:
+        mappings = db.execute("""SELECT DISTINCT b.ref,b.provider,b.accession FROM links a JOIN links b
+            ON a.ref=b.ref WHERE a.provider=? AND a.accession=? AND b.provider<>a.provider
+            ORDER BY b.provider,b.accession LIMIT 100""", (provider,accession)).fetchall()
+        occurrences = {pmid: db.execute("SELECT provider,count(*) FROM studies WHERE pmid=? GROUP BY provider",
+                                        (pmid,)).fetchall() for pmid in sorted(pmids)}
+    return {'候选跨库映射': mappings, '不同文献ID数': len(pmids), '各来源收录次数': occurrences,
+            '解释': '同一 PMID 只计一次文献；独立研究数需核对队列与研究设计。'}

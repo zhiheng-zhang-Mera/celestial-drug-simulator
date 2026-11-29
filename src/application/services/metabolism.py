@@ -9,7 +9,8 @@ from src.external.smdb import serum_record
 from src.external.smpdb import pathway_rows
 from src.external.hmdb import metabolite_record
 from src.external.drugbank import DigestReader, drug_record, xml_records
-from src.infrastructure.persistence.metabolism_index import grant_for, record_review, review_history, activate, identity_links, neighbors, replace, search, versions
+from src.infrastructure.persistence.metabolism_index import cross_sources, grant_for, record_review, review_history, activate, identity_links, neighbors, replace, search, versions
+from src.knowledge.identity import descriptor, studies
 from src.shared.substance_profiles import resolve_name
 
 SOURCES = {'DrugBank': ('drugbank', 'drug', drug_record), 'HMDB': ('hmdb', 'metabolite', metabolite_record),
@@ -63,6 +64,8 @@ def inspect_record(record):
     result['来源页面'] = SOURCE_URL[provider] + accession if provider in SOURCE_URL else record['资料'].get('citation')
     result['两步关系网络（最多80条）'] = neighbors(accession if provider == 'Manual Research' else f'{provider}:{accession}')
     details = record['资料']
+    result['标准实体'] = descriptor(provider, accession, record['名称'], record['资料类别'], details)
+    result['证据追踪'] = cross_sources(provider, accession, studies(details))
     if record['资料类别'] == '药物相互作用':
         catalog = load_catalog()
         sources = {source['id']: source for source in catalog['sources']}
