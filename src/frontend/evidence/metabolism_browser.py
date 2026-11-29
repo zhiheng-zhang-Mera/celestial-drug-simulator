@@ -23,7 +23,7 @@ def open_metabolism(parent):
     records = []
     status = tk.StringVar(win)
     def load():
-        path = filedialog.askopenfilename(parent=win, title='选择本机数据库导出文件', filetypes=[('XML', '*.xml')])
+        path = filedialog.askopenfilename(parent=win, title='选择本机数据库导出文件', filetypes=[('SMPDB CSV', '*.csv')] if provider.get() == 'SMPDB' else [('XML', '*.xml')])
         if path:
             job.submit((provider.get(), path))
             importer.configure(state='disabled')
@@ -43,7 +43,7 @@ def open_metabolism(parent):
             page(0)
             win.title(f'药理与代谢知识 · 最近导入 {task.result} 条来源记录')
 
-    importer = ttk.Button(bar, text='导入 XML', command=load)
+    importer = ttk.Button(bar, text='导入来源文件', command=load)
     importer.pack(side='left')
     ttk.Entry(bar, textvariable=query, width=30).pack(side='left')
     ttk.Combobox(bar, textvariable=kind, values=('', *KINDS), state='readonly', width=16).pack(side='left')

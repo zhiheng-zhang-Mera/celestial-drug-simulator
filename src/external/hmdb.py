@@ -9,7 +9,9 @@ def metabolite_record(node):
         raise ValueError('HMDB 代谢物条目缺少主标识或名称。')
     dbid = node.findtext('drugbank_id') or ''
     identity = {'DrugBank': dbid, 'InChIKey': node.findtext('inchikey'),
-                '同义名': values(node, 'synonyms/synonym'), 'SMILES': node.findtext('smiles'),
+                '化学式': node.findtext('chemical_formula'), '平均分子量': node.findtext('average_molecular_weight'),
+                'InChI': node.findtext('inchi'), 'ChEBI': node.findtext('chebi_id'),
+                'PubChem': node.findtext('pubchem_compound_id'), '同义名': values(node, 'synonyms/synonym'), 'SMILES': node.findtext('smiles'),
                 '组织': values(node, 'biological_properties/tissue_locations/tissue'),
                 '样本': values(node, 'biological_properties/biospecimen_locations/biospecimen'),
                 '细胞位置': values(node, 'biological_properties/cellular_locations/cellular'),
@@ -21,6 +23,8 @@ def metabolite_record(node):
                 '样本': obs.findtext('biospecimen'), '原始浓度': obs.findtext('concentration_value'),
                 '单位': obs.findtext('concentration_units'), '年龄': obs.findtext('subject_age'),
                 '性别': obs.findtext('subject_sex'), '状态': obs.findtext('subject_condition'),
+                '检测方法': obs.findtext('method'), '样本量': obs.findtext('sample_size'),
+                '空腹状态': obs.findtext('fasting_status'), '测量时间': obs.findtext('measurement_time'),
                 '备注': obs.findtext('comment'), '文献': values(obs, 'references/reference/reference_text'),
                 'PubMed': values(obs, 'references/reference/pubmed_id')}
     for pathway in node.findall('biological_properties/pathways/pathway'):

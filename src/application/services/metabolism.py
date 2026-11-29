@@ -2,19 +2,27 @@
 import json
 from pathlib import Path
 from src.backend.simulation.engine import load_catalog
+from hashlib import file_digest
+from src.external.smdb import serum_record
+from src.external.smpdb import pathway_rows
 from src.external.hmdb import metabolite_record
 from src.external.drugbank import DigestReader, drug_record, xml_records
 from src.infrastructure.persistence.metabolism_index import activate, identity_links, replace, search, versions
 from src.shared.substance_profiles import resolve_name
 
-SOURCES = {'DrugBank': ('drugbank', 'drug', drug_record), 'HMDB': ('hmdb', 'metabolite', metabolite_record)}
-KINDS = ('药物身份', '药物相互作用', '药物与酶', '药物靶点', '转运蛋白', '生物转化', '通路', '代谢物身份', '参考浓度', '异常观察浓度', '代谢物关联蛋白')
+SOURCES = {'DrugBank': ('drugbank', 'drug', drug_record), 'HMDB': ('hmdb', 'metabolite', metabolite_record),
+           'SMDB': ('hmdb', 'metabolite', serum_record), 'SMPDB': None}
+KINDS = ('药物身份', '药物相互作用', '药物与酶', '药物靶点', '转运蛋白', '生物转化', '通路', '代谢物身份', '参考浓度', '异常观察浓度', '代谢物关联蛋白', '通路成员')
 
 
 def import_xml(request):
     provider, filename = request
     path = Path(filename)
     with path.open('rb') as stream:
+        if provider == 'SMPDB':
+            digest = file_digest(stream, 'sha256')
+            stream.seek(0)
+            return replace(provider, path.name, pathway_rows(stream), digest)
         reader = DigestReader(stream)
         rows = xml_records(reader, *SOURCES[provider])
         return replace(provider, path.name, rows, reader.digest)
@@ -38,6 +46,10 @@ def inspect_record(record):
     result = dict(record)
     result['来源页面'] = ('https://go.drugbank.com/drugs/' if provider == 'DrugBank'
                           else 'https://hmdb.ca/metabolites/') + accession
+    if provider == 'SMPDB':
+        result['来源页面'] = 'https://smpdb.ca/view/' + accession
+    elif provider == 'SMDB':
+        result['来源页面'] = 'https://serummetabolome.ca/metabolites/' + accession
     details = record['资料']
     if record['资料类别'] == '药物相互作用':
         catalog = load_catalog()
