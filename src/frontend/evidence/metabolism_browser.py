@@ -5,7 +5,7 @@ from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
 from src.application.contracts.simulation import TaskState
-from src.application.services.metabolism import KINDS, SOURCES, find, import_xml
+from src.application.services.metabolism import KINDS, SOURCES, find, import_xml, inspect_record
 from src.application.tasks.manager import TaskManager
 
 
@@ -47,6 +47,7 @@ def open_metabolism(parent):
     ttk.Entry(bar, textvariable=query, width=30).pack(side='left')
     ttk.Combobox(bar, textvariable=kind, values=('', *KINDS), state='readonly', width=16).pack(side='left')
     ttk.Button(bar, text='查询', command=lambda: page(0)).pack(side='left')
+    ttk.Label(win, text='按名称、标识或样本查询；两个 DrugBank 标识用 + 连接可查询药物对。').pack(anchor='w')
     listing = tk.Listbox(win, width=90, height=12, exportselection=False)
     listing.pack(fill='both', expand=True)
     detail = ScrolledText(win, width=90, height=16, wrap='word')
@@ -73,7 +74,7 @@ def open_metabolism(parent):
     def select(_):
         if listing.curselection():
             detail.delete('1.0', 'end')
-            detail.insert('end', json.dumps(records[listing.curselection()[0]], ensure_ascii=False, indent=2))
+            detail.insert('end', json.dumps(inspect_record(records[listing.curselection()[0]]), ensure_ascii=False, indent=2))
     listing.bind('<<ListboxSelect>>', select)
     page(0)
 

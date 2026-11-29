@@ -2,6 +2,7 @@
 from contextlib import closing
 from datetime import datetime, timezone
 import json
+import re
 import sqlite3
 
 from src.infrastructure.filesystem.paths import research_database
@@ -37,6 +38,15 @@ def replace(provider, filename, rows, digest):
 
 def search(query, kind, offset):
     term = '%' + query.strip().replace('!', '!!').replace('%', '!%').replace('_', '!_') + '%'
+    pair = [value.strip().upper() for value in query.split('+')]
+    if len(pair) == 2 and all(re.fullmatch(r'DB[0-9]+', value) for value in pair):
+        with closing(connect()) as db:
+            return db.execute("""SELECT f.provider, accession, name, kind, partner, details, version,
+                filename, digest, imported FROM facts f JOIN imports i ON i.provider=f.provider
+                WHERE f.provider='DrugBank' AND kind='药物相互作用' AND (?='' OR kind=?)
+                  AND ((accession=? AND partner=?) OR (accession=? AND partner=?))
+                ORDER BY accession, f.rowid LIMIT 51 OFFSET ?""",
+                (kind, kind, *pair, *reversed(pair), offset)).fetchall()
     with closing(connect()) as db:
         return db.execute("""SELECT f.provider, accession, name, kind, partner, details, version,
             filename, digest, imported FROM facts f JOIN imports i ON i.provider=f.provider
@@ -45,3 +55,17 @@ def search(query, kind, offset):
             ORDER BY name, accession, kind, f.rowid LIMIT 51 OFFSET ?""",
             (kind, kind, term, term, term, term, offset)).fetchall()
 
+
+def identity_links(drugbank_id):
+    with closing(connect()) as db:
+        return db.execute("""SELECT f.provider, accession, name, details, version, filename, digest
+            FROM facts f JOIN imports i ON i.provider=f.provider
+            WHERE (f.provider='DrugBank' AND kind='药物身份' AND accession=?)
+               OR (f.provider='HMDB' AND kind='代谢物身份' AND partner=?)
+            ORDER BY f.provider, accession""", (drugbank_id, drugbank_id)).fetchall()
+
+def drugbank_link(accession):
+    with closing(connect()) as db:
+        row = db.execute("SELECT partner FROM facts WHERE provider='HMDB' AND accession=? AND kind='代谢物身份'",
+                         (accession,)).fetchone()
+        return row[0] if row else None
