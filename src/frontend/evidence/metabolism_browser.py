@@ -125,10 +125,31 @@ def open_metabolism(parent):
         nxt.configure(state='normal' if more else 'disabled')
         status.set(f'第 {offset//50+1} 页，{len(records)} 条。' if records else '暂无匹配记录。可导入来源 XML 或调整查询。')
 
+    direction = tk.StringVar(win, value='双向')
+    depth = tk.StringVar(win, value='2')
+    ttk.Combobox(tasks, width=5, textvariable=direction, values=('双向','上游','下游'), state='readonly').pack(side='left')
+    ttk.Combobox(tasks, width=3, textvariable=depth, values=('1','2','3','4'), state='readonly').pack(side='left')
+    details_job = TaskManager(lambda args: inspect_record(*args))
     def select(_):
         if listing.curselection():
             detail.delete('1.0', 'end')
-            detail.insert('end', json.dumps(inspect_record(records[listing.curselection()[0]]), ensure_ascii=False, indent=2))
+            item = records[listing.curselection()[0]]
+            token = details_job.submit((item,direction.get(),int(depth.get())))
+            def collect_detail():
+                task = details_job.current()
+                chosen = listing.curselection()
+                if token != task.identity or not chosen or records[chosen[0]] is not item:
+                    return
+                if task.state == TaskState.COMPLETED:
+                    detail.delete('1.0','end')
+                    detail.insert('end',json.dumps(task.result,ensure_ascii=False,indent=2))
+                elif task.error:
+                    status.set(task.error.message)
+                else:
+                    win.after(80,collect_detail)
+            win.after(50,collect_detail)
+    for value in (direction,depth):
+        value.trace_add('write', lambda *_: select(None))
     def add_review():
         if not listing.curselection():
             return

@@ -35,14 +35,14 @@ def connect():
         CREATE INDEX IF NOT EXISTS fact_name ON facts(name COLLATE NOCASE);
         CREATE INDEX IF NOT EXISTS fact_partner ON facts(partner);
     """)
-    if db.execute('PRAGMA user_version').fetchone()[0] == 0:
+    if db.execute('PRAGMA user_version').fetchone()[0] < 2:
         try:
             with db:
                 db.execute('BEGIN IMMEDIATE')
-                if db.execute('PRAGMA user_version').fetchone()[0] == 0:
+                if db.execute('PRAGMA user_version').fetchone()[0] < 2:
                     for (provider,) in db.execute('SELECT provider FROM imports').fetchall():
                         rebuild_edges(db, provider)
-                    db.execute('PRAGMA user_version = 1')
+                    db.execute('PRAGMA user_version = 2')
         except BaseException:
             db.close()
             raise
@@ -158,7 +158,8 @@ def drugbank_link(accession):
                          (accession,)).fetchone()
         return row[0] if row else None
 
-def neighbors(seed, depth=2, limit=80):
+def neighbors(seed, depth=2, limit=80, direction="双向"):
+    clause = {"上游":"e.object=?", "下游":"e.subject=?", "双向":"(e.subject=? OR e.object=?)"}[direction]
     with closing(connect()) as db:
         db.execute('BEGIN')
         frontier, seen, output = [seed], {seed}, []
@@ -166,10 +167,10 @@ def neighbors(seed, depth=2, limit=80):
         for distance in range(1, min(max(depth, 1), 4) + 1):
             next_nodes = []
             for node in frontier:
-                for row in db.execute("""SELECT e.subject,e.predicate,e.object,e.provider,e.accession,
+                for row in db.execute(f"""SELECT e.subject,e.predicate,e.object,e.provider,e.accession,
                         i.digest,f.version,e.fact_id FROM edges e JOIN imports i USING(provider)
-                        JOIN facts f ON f.rowid=e.fact_id WHERE e.subject=? OR e.object=?
-                        ORDER BY e.rowid LIMIT ?""", (node, node, limit + 1)):
+                        JOIN facts f ON f.rowid=e.fact_id WHERE {clause}
+                        ORDER BY e.rowid LIMIT ?""", ((*([node]*clause.count('?')), limit + 1))):
                     if row in used:
                         continue
                     used.add(row)

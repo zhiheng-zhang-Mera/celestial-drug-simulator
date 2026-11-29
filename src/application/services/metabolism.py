@@ -85,13 +85,13 @@ def find(query, kind='', offset=0, view='知识浏览'):
     return records, len(rows) > 50
 
 
-def inspect_record(record):
+def inspect_record(record, direction='双向', depth=2):
     provider, accession = record['来源'], record['标识']
     result = dict(record)
     result['授权登记'] = grant_for(provider, record['文件 SHA-256']) or '旧版快照未登记'
     result['复核历史'] = review_history(*review_identity(record))
     result['来源页面'] = SOURCE_URL[provider] + accession if provider in SOURCE_URL else record['资料'].get('citation')
-    result['两步关系网络（最多80条）'] = neighbors(accession if provider == 'Manual Research' else f'{provider}:{accession}')
+    result[f'{direction}关系网络（深度 {depth}，最多80条）'] = neighbors(accession if provider == 'Manual Research' else f'{provider}:{accession}', depth, direction=direction)
     details = record['资料']
     result['标准实体'] = descriptor(provider, accession, record['名称'], record['资料类别'], details)
     result['证据追踪'] = cross_sources(provider, accession, studies(details))
