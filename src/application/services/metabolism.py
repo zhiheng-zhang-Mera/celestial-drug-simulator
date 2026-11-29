@@ -166,6 +166,8 @@ def joint_profile(record, time_h):
         if not conditions.get(field):
             raise ValueError(f'缺少原研究条件或验证信息：{field}')
     parameters = conditions.get('kinetics', {})
+    if not isinstance(parameters, dict):
+        raise ValueError('动力学参数须按字段记录。')
     if conditions['route'] != 'iv_bolus' or parameters.get('parent_id') != evidence['subject']['id']:
         raise ValueError('途径或母体身份不匹配。')
     products = parameters.get('metabolites', [])
@@ -177,7 +179,7 @@ def joint_profile(record, time_h):
     required = ['initial_umol','parent_volume_l','parent_other_loss_h']
     required.extend(f"{p['id']}.{field}" for p in products if isinstance(p,dict) and 'id' in p
                     for field in ('formation_h','loss_h','volume_l'))
-    if any(not str(citations.get(key) or '').strip() for key in required):
+    if any(not isinstance(citations.get(key), str) or not citations[key].strip() for key in required):
         raise ValueError('母体或代谢物参数缺少逐项出处。')
     return dict(profile(parameters,time_h), 证据=evidence['citation'], 条件=conditions,
                 快照=record['文件 SHA-256'], 复核=history[0])

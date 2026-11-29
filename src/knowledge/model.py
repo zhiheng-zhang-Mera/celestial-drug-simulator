@@ -3,7 +3,7 @@ TYPES = {'Drug','Active Ingredient','Chemical Compound','Formulation','Metabolit
          'Transporter','Reaction','Pathway','Target','Tissue','Biofluid','Disease','Gene','Study',
          'Biological Process','Physiological Endpoint'}
 PREDICATES = {'metabolized_by','produces','inhibits','induces','substrate_of','transported_by',
-              'binds_to','participates_in','catalyzed_by','located_in','measured_in','associated_with',
+              'binds_to','agonist_of','antagonist_of','participates_in','catalyzed_by','located_in','measured_in','associated_with',
               'regulates','converts_to','encoded_by','expressed_in','reported_interaction',
               'modulates','has_endpoint','has_formulation','has_ingredient'}
 EVIDENCE = {'clinical','regulatory_label','in_vitro','animal','database_annotation',
