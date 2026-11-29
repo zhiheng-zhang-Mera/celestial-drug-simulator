@@ -1,7 +1,9 @@
 """Typed, directional research assertions. Unspecified mechanism remains unspecified."""
 def assertions(provider, accession, kind, partner, detail):
     subject = f'{provider}:{accession}'
-    if kind == '研究断言':
+    if provider == 'SMPDB' and '标准关系' in detail:
+        yield from detail['标准关系']
+    elif kind == '研究断言':
         yield detail['subject']['id'], detail['predicate'], detail['object']['id']
     elif kind == '化学物与基因' and partner:
         yield subject, 'associated_with', 'NCBIGene:' + partner

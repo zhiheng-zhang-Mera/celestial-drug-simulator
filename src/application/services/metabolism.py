@@ -6,7 +6,7 @@ from hashlib import file_digest, sha256
 from src.external.manual_research import research_rows
 from src.external import reference_tables
 from src.external.smdb import serum_record
-from src.external.smpdb import pathway_rows
+from src.external.smpdb import biopax_rows, pathway_rows
 from src.external.hmdb import metabolite_record
 from src.external.drugbank import DigestReader, drug_record, xml_records
 from src.infrastructure.persistence.metabolism_index import cross_sources, grant_for, record_review, review_history, activate, identity_links, neighbors, replace, search, versions
@@ -16,7 +16,7 @@ from src.shared.substance_profiles import resolve_name
 SOURCES = {'DrugBank': ('drugbank', 'drug', drug_record), 'HMDB': ('hmdb', 'metabolite', metabolite_record),
            'SMDB': ('hmdb', 'metabolite', serum_record), 'SMPDB': None}
 TABLES = {'DrugCentral': (reference_tables.drugcentral, '*.tsv'), 'CTD': (reference_tables.ctd, '*.tsv'),
-          'ClinPGx': (reference_tables.clinpgx, '*.tsv'), 'Manual Research': (research_rows, '*.jsonl'), 'SMPDB': (pathway_rows, '*.csv'), 'PubChem': (reference_tables.pubchem, '*.json'),
+          'ClinPGx': (reference_tables.clinpgx, '*.tsv'), 'Manual Research': (research_rows, '*.jsonl'), 'SMPDB': (pathway_rows, '*.csv *.owl *.rdf *.xml'), 'PubChem': (reference_tables.pubchem, '*.json'),
           'UniProt': (reference_tables.uniprot, '*.tsv'), 'Rhea': (reference_tables.rhea, '*.tsv'),
           'Reactome': (reference_tables.reactome, '*.txt'), 'KEGG': (reference_tables.kegg, '*.txt'),
           'ChEBI': (reference_tables.chebi, '*.obo')}
@@ -27,7 +27,14 @@ SOURCE_URL = {'DrugCentral': 'https://drugcentral.org/drugcard/', 'ClinPGx': 'ht
               'PubChem': 'https://pubchem.ncbi.nlm.nih.gov/compound/', 'UniProt': 'https://www.uniprot.org/uniprotkb/',
               'Reactome': 'https://reactome.org/content/detail/', 'KEGG': 'https://www.kegg.jp/entry/',
               'Rhea': 'https://www.rhea-db.org/rhea/', 'ChEBI': 'https://www.ebi.ac.uk/chebi/'}
-KINDS = ('药物身份', '药物相互作用', '药物与酶', '药物靶点', '转运蛋白', '生物转化', '通路', '代谢物身份', '参考浓度', '异常观察浓度', '代谢物关联蛋白', '通路成员', '化学实体', '蛋白质', '编码基因', '反应', '研究断言', '药食交互', '化学物与基因', '药物基因组注释')
+KINDS = ('药物身份', '药物相互作用', '药物与酶', '药物靶点', '转运蛋白', '生物转化', '通路', '代谢物身份', '参考浓度', '异常观察浓度', '代谢物关联蛋白', '通路成员', '化学实体', '蛋白质', '通路实体','通路结构','编码基因', '反应', '研究断言', '药食交互', '化学物与基因', '药物基因组注释')
+
+
+def table_rows(provider, path, stream):
+    if provider == 'SMPDB' and path.suffix.lower() in ('.owl','.rdf','.xml'):
+        # The official BioPAX archive contains many independent pathway documents.
+        return biopax_rows(stream)
+    return TABLES[provider][0](stream)
 
 
 def import_xml(request):
@@ -45,7 +52,7 @@ def import_xml(request):
                     part = file_digest(stream, 'sha256')
                     digest.update(part.digest())
                     stream.seek(0)
-                    for accession, name, kind, partner, data, version in TABLES[provider][0](stream):
+                    for accession, name, kind, partner, data, version in table_rows(provider, path, stream):
                         yield accession, name, kind, partner, dict(data, 来源文件=path.name,
                                                                  来源文件哈希=part.hexdigest()), version
         return replace(provider, ' + '.join(p.name for p in paths), combined(), digest, mode, basis)
@@ -54,13 +61,13 @@ def import_xml(request):
         if provider in TABLES:
             digest = file_digest(stream, 'sha256')
             stream.seek(0)
-            return replace(provider, path.name, TABLES[provider][0](stream), digest, mode, basis)
+            return replace(provider, path.name, table_rows(provider, path, stream), digest, mode, basis)
         reader = DigestReader(stream)
         rows = xml_records(reader, *SOURCES[provider])
         return replace(provider, path.name, rows, reader.digest, mode, basis)
 
 
-VIEWS = {'知识浏览': (), '通路与反应': ('通路','通路成员','反应','生物转化','研究断言'),
+VIEWS = {'知识浏览': (), '通路与反应': ('通路','通路实体','通路结构','通路成员','反应','生物转化','研究断言'),
          '交互研究': ('药物相互作用','药物与酶','药物靶点','转运蛋白','药食交互','研究断言'),
          '代谢物参照': ('代谢物身份','参考浓度','异常观察浓度','代谢物关联蛋白'),
          '研究假设': ('研究断言',)}
@@ -91,7 +98,7 @@ def inspect_record(record, direction='双向', depth=2):
     result['授权登记'] = grant_for(provider, record['文件 SHA-256']) or '旧版快照未登记'
     result['复核历史'] = review_history(*review_identity(record))
     result['来源页面'] = SOURCE_URL[provider] + accession if provider in SOURCE_URL else record['资料'].get('citation')
-    result[f'{direction}关系网络（深度 {depth}，最多80条）'] = neighbors(accession if provider == 'Manual Research' else f'{provider}:{accession}', depth, direction=direction)
+    result[f'{direction}关系网络（深度 {depth}，最多80条）'] = neighbors(accession if provider == 'Manual Research' or accession.startswith('SMPDB-RDF:') else f'{provider}:{accession}', depth, direction=direction)
     details = record['资料']
     result['标准实体'] = descriptor(provider, accession, record['名称'], record['资料类别'], details)
     result['证据追踪'] = cross_sources(provider, accession, studies(details))
