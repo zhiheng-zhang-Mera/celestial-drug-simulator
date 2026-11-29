@@ -22,6 +22,7 @@ class SimulationRequest:
     inputs: SimulationInput
     check: PreflightResult
     online: bool
+    use_knowledge: bool = False
 
 
 class TaskState(str, Enum):

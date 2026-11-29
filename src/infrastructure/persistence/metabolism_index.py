@@ -148,3 +148,26 @@ def neighbors(seed, depth=2, limit=80):
                             next_nodes.append(endpoint)
             frontier = next_nodes
         return output
+
+def report_references(compounds):
+    """Read one consistent snapshot. Only identifiers and provenance leave the local index."""
+    path = research_database().with_name('metabolism.sqlite')
+    if not path.exists():
+        return {'状态': '尚未建立本机知识库', '来源版本': [], '匹配': {}}
+    with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
+        db.execute('BEGIN')
+        sources = [dict(来源=p, 快照=h, 更新时间=t) for p,h,t in
+                   db.execute('SELECT provider,digest,imported FROM imports ORDER BY provider')]
+        matches = {}
+        for compound in compounds:
+            ids = db.execute("""SELECT DISTINCT accession FROM facts WHERE provider='DrugBank'
+                AND kind='药物身份' AND name=? COLLATE NOCASE LIMIT 2""", (compound,)).fetchall()
+            if len(ids) != 1:
+                matches[compound] = {'身份状态': 'AMBIGUOUS' if ids else 'UNRESOLVED'}
+                continue
+            accession = ids[0][0]
+            refs = db.execute("""SELECT DISTINCT predicate,object FROM edges WHERE subject=?
+                ORDER BY predicate,object LIMIT 51""", ('DrugBank:' + accession,)).fetchall()
+            matches[compound] = {'身份状态': 'PROVISIONAL', '名称候选': accession, '关系索引': refs[:50],
+                                 '截断': len(refs)>50}
+        return {'状态': '本机参考', '来源版本': sources, '匹配': matches}

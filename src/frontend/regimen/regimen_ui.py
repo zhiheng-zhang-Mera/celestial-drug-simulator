@@ -260,6 +260,8 @@ class RegimenWorkspace(tk.Frame):
         switches.pack(fill='x', pady=(10, 0))
         self.custom = tk.BooleanVar()
         self.advanced = tk.BooleanVar()
+        self.use_knowledge = tk.BooleanVar(value=False)
+        ui.checkbox(switches, '附带本机代谢关系与来源版本', self.use_knowledge).pack(anchor='w')
         self.online = tk.BooleanVar(value=True)
         self.online.trace_add('write', self._online_changed)
         ui.checkbox(switches, '按自定义物质处理', self.custom).pack(side='left')
@@ -380,7 +382,7 @@ class RegimenWorkspace(tk.Frame):
         self.bind('<Configure>', self._resized)
 
         for value in list(self.variables.values()) + [self.route, self.custom, self.category,
-                                                      self.online, self.advanced]:
+                                                      self.online, self.use_knowledge, self.advanced]:
             value.trace_add('write', self.invalidate)
         self.invalidate()
         if self.on_data_state:
@@ -573,7 +575,7 @@ class RegimenWorkspace(tk.Frame):
         self.invalidate()
         self.results.select('report')
         inputs = dict(rows=self.rows, context=self.context, task=self.task_snapshot)
-        self.tasks.submit(SimulationRequest(inputs, check, self.online.get()))
+        self.tasks.submit(SimulationRequest(inputs, check, self.online.get(), self.use_knowledge.get()))
         self.busy = True
         self.run_state.set('正在处理 · 可以切换页面，关闭程序会中止查询')
         self.status.set('查询公开说明书时仅发送目录成分名。' if self.online.get() else '正在校验离线资料…')

@@ -44,6 +44,11 @@ def render(title, tags, notes, saved, revision, report, detailed=True):
     lines.extend(f'{level} · {text}' for level, text in (report.get('preflight') or {}).get('findings', []))
     lines.extend((report.get('run_status') or {}).get('errors', []))
     lines.append(notes or '归档时未填写讨论或后续工作。')
+    knowledge = report.get('pharmacology_knowledge')
+    if knowledge:
+        lines.append('外部知识：' + knowledge['状态'] + '。关联仅供研究核对。')
+        for item in knowledge.get('来源版本', []):
+            lines.append(f"{item['来源']} · {item['快照']}")
     lines.extend(['', '复现信息', revision])
     for key in ('simulator_version', 'schema_version', 'snapshot_id', 'snapshot_sha256', 'input_sha256'):
         lines.append(f"{key}：{report.get(key) or '未保存'}")

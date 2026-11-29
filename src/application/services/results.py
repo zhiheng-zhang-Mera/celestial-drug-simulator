@@ -25,6 +25,7 @@ def sections(report):
         '外部参考比较': report.get('external_comparison') or '该报告未保存外部比较记录。',
         '参数集版本': report.get('parameter_set') or '该历史报告未保存独立参数集。',
         '模型说明': report.get('model_description') or '该历史报告未保存模型说明。',
+        '药理知识参考': report.get('pharmacology_knowledge') or '此报告未使用附加知识。',
         '结论依据': conclusions(report),
         '版本与解释限制': {key: report.get(key) for key in ('schema_version', 'simulator_version', 'snapshot_id',
                       'snapshot_sha256', 'validation', 'overall', 'explanation')},

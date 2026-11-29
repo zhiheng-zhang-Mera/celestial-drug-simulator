@@ -1,5 +1,6 @@
 """Assemble a simulation and its research context before label lookup."""
 import copy
+import sqlite3
 from src.application.contracts.simulation import PreflightResult, SimulationRequest, SimulationResult
 from src.backend.simulation.preflight import inspect_inputs
 from src.backend.evidence.source_scope import compare as compare_source_scopes
@@ -62,6 +63,14 @@ def execute(request: SimulationRequest) -> SimulationResult:
     inputs = request.inputs
     result = run(inputs['rows'], inputs['context'], inputs['task'], request.check)
     issues = []
+    if request.use_knowledge:
+        try:
+            from src.infrastructure.persistence.metabolism_index import report_references
+            compounds = {e['compound_id'] for e in result['entries'] if e.get('kind') == 'catalog'}
+            result['pharmacology_knowledge'] = report_references(sorted(compounds))
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            result['pharmacology_knowledge'] = {'状态': '知识库不可用', '原因': str(exc)}
+            issues.append('知识参考未加载，原模拟结果已保留。')
     try:
         attach_evidence(result, inputs['rows'], request.online)
     except Exception as exc:
