@@ -1,0 +1,1 @@
+"""Drug Simulator frontend modules."""
