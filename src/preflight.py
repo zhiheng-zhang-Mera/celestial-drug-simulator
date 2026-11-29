@@ -8,7 +8,7 @@ def inspect_inputs(items, context):
     except (ValueError, TypeError, OverflowError, KeyError) as exc:
         return {'blocked': True, 'scope': '输入需要修正', 'findings': [('阻断', str(exc))]}
 
-    findings = []
+    findings = [('用途限制', '仅用于研究模拟。诊断、处方、个体剂量调整和治疗决策均超出模型用途。')]
     modes = set()
     for entry in basis['entries']:
         name = entry['name']

@@ -4,7 +4,7 @@ import json
 
 def render(title, tags, notes, saved, revision, report):
     task = (report.get('research_task') or {}).get('description', {})
-    lines = [title, f'归档时间 {saved} UTC · {tags}', '', '研究目的与范围']
+    lines = [title, f'归档时间 {saved} UTC · {tags}', '', '用途：研究模拟与证据复核。观察记录描述原研究条件；模拟结果不能用于个体治疗决策。', '', '研究目的与范围']
     for key in ('研究问题', '目的', '研究对象或人群', '条件和范围', '主要终点', '范围之外'):
         lines.append(f"{key}：{task.get(key) or '未登记'}")
     lines.extend(['', '研究输入与模型'])
