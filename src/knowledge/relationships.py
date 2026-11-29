@@ -3,6 +3,8 @@ def assertions(provider, accession, kind, partner, detail):
     subject = f'{provider}:{accession}'
     if kind == '研究断言':
         yield detail['subject']['id'], detail['predicate'], detail['object']['id']
+    elif kind == '化学物与基因' and partner:
+        yield subject, 'associated_with', 'NCBIGene:' + partner
     elif kind == '编码基因' and partner:
         yield subject, 'encoded_by', 'Gene:' + partner
     elif kind == '生物转化':

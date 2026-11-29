@@ -14,17 +14,19 @@ from src.shared.substance_profiles import resolve_name
 
 SOURCES = {'DrugBank': ('drugbank', 'drug', drug_record), 'HMDB': ('hmdb', 'metabolite', metabolite_record),
            'SMDB': ('hmdb', 'metabolite', serum_record), 'SMPDB': None}
-TABLES = {'Manual Research': (research_rows, '*.jsonl'), 'SMPDB': (pathway_rows, '*.csv'), 'PubChem': (reference_tables.pubchem, '*.json'),
+TABLES = {'DrugCentral': (reference_tables.drugcentral, '*.tsv'), 'CTD': (reference_tables.ctd, '*.tsv'),
+          'ClinPGx': (reference_tables.clinpgx, '*.tsv'), 'Manual Research': (research_rows, '*.jsonl'), 'SMPDB': (pathway_rows, '*.csv'), 'PubChem': (reference_tables.pubchem, '*.json'),
           'UniProt': (reference_tables.uniprot, '*.tsv'), 'Rhea': (reference_tables.rhea, '*.tsv'),
           'Reactome': (reference_tables.reactome, '*.txt'), 'KEGG': (reference_tables.kegg, '*.txt'),
           'ChEBI': (reference_tables.chebi, '*.obo')}
 SOURCES.update(dict.fromkeys(TABLES))
-SOURCE_URL = {'DrugBank': 'https://go.drugbank.com/drugs/', 'HMDB': 'https://hmdb.ca/metabolites/',
+SOURCE_URL = {'DrugCentral': 'https://drugcentral.org/drugcard/', 'ClinPGx': 'https://www.clinpgx.org/clinicalAnnotation/',
+              'CTD': 'https://ctdbase.org/detail.go?type=chem&acc=', 'DrugBank': 'https://go.drugbank.com/drugs/', 'HMDB': 'https://hmdb.ca/metabolites/',
               'SMDB': 'https://serummetabolome.ca/metabolites/', 'SMPDB': 'https://smpdb.ca/view/',
               'PubChem': 'https://pubchem.ncbi.nlm.nih.gov/compound/', 'UniProt': 'https://www.uniprot.org/uniprotkb/',
               'Reactome': 'https://reactome.org/content/detail/', 'KEGG': 'https://www.kegg.jp/entry/',
               'Rhea': 'https://www.rhea-db.org/rhea/', 'ChEBI': 'https://www.ebi.ac.uk/chebi/'}
-KINDS = ('药物身份', '药物相互作用', '药物与酶', '药物靶点', '转运蛋白', '生物转化', '通路', '代谢物身份', '参考浓度', '异常观察浓度', '代谢物关联蛋白', '通路成员', '化学实体', '蛋白质', '编码基因', '反应', '研究断言')
+KINDS = ('药物身份', '药物相互作用', '药物与酶', '药物靶点', '转运蛋白', '生物转化', '通路', '代谢物身份', '参考浓度', '异常观察浓度', '代谢物关联蛋白', '通路成员', '化学实体', '蛋白质', '编码基因', '反应', '研究断言', '化学物与基因', '药物基因组注释')
 
 
 def import_xml(request):

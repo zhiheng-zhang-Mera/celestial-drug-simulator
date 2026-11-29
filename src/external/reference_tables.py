@@ -61,3 +61,37 @@ def rhea(stream):
     for row in reader:
         key = row['RHEA_ID']
         yield key, row.get('EQUATION') or key, '反应', row.get('MASTER_ID') or '', row, ''
+
+
+def drugcentral(stream):
+    reader = csv.DictReader(io.TextIOWrapper(stream, encoding='utf-8-sig'), delimiter='\t')
+    for row in reader:
+        fields = {k.upper(): v for k,v in row.items() if k}
+        key = fields.get('STRUCT_ID') or fields.get('ID')
+        if not key:
+            raise ValueError('需要含 STRUCT_ID 或 ID 的 DrugCentral TSV。')
+        target = fields.get('ACCESSION') or ''
+        yield key, fields.get('DRUG_NAME') or fields.get('INN') or fields.get('NAME') or key, (
+            '药物靶点' if target else '药物身份'), target, row, ''
+
+
+def clinpgx(stream):
+    reader = csv.DictReader(io.TextIOWrapper(stream, encoding='utf-8-sig'), delimiter='\t')
+    for row in reader:
+        key = row.get('Summary Annotation ID') or row.get('Clinical Annotation ID')
+        if not key:
+            raise ValueError('需要带注释 ID 的 ClinPGx 汇总或临床注释 TSV。')
+        yield key, row.get('Drug(s)') or key, '药物基因组注释', row.get('Gene') or '', row, ''
+
+
+def ctd(stream):
+    columns = ('ChemicalName','ChemicalID','CasRN','GeneSymbol','GeneID','GeneForms','Organism',
+               'OrganismID','Interaction','InteractionActions','PubMedIDs')
+    lines = (line for line in io.TextIOWrapper(stream, encoding='utf-8-sig') if line.strip() and not line.startswith('#'))
+    for values in csv.reader(lines, delimiter='\t'):
+        if len(values) != len(columns):
+            raise ValueError('需要 CTD 化学物—基因交互 TSV，包含 11 个字段。')
+        row = dict(zip(columns, values))
+        if row['ChemicalID'] == 'ChemicalID':
+            continue
+        yield row['ChemicalID'], row['ChemicalName'], '化学物与基因', row['GeneID'], row, ''
