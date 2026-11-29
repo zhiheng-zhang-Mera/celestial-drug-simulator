@@ -78,14 +78,28 @@ def open_metabolism(parent):
         choices.pack(fill='both', expand=True)
         for source, digest, filename, stamp, active in snapshots:
             choices.insert('end', f"{'当前' if active else '历史'} · {source} · {filename} · {stamp} · {digest[:16]}")
+        restore_job = TaskManager(lambda selection: activate(*selection))
+
+        def finish_restore():
+            task = restore_job.current()
+            if task.state in (TaskState.CREATED, TaskState.RUNNING, TaskState.QUEUED):
+                dialog.after(120, finish_restore)
+            elif task.error:
+                restore_button.configure(state='normal')
+                messagebox.showerror('快照切换失败', task.error.message, parent=dialog)
+            else:
+                dialog.destroy()
+                page(0)
+
         def restore():
             if choices.curselection():
                 source, digest, _, _, active = snapshots[choices.curselection()[0]]
                 if not active and messagebox.askyesno('切换快照', f'启用 {source} 的 {digest[:16]}？', parent=dialog):
-                    activate(source, digest)
-                    dialog.destroy()
-                    page(0)
-        ttk.Button(dialog, text='启用所选历史版本', command=restore).pack()
+                    restore_button.configure(state='disabled')
+                    restore_job.submit((source, digest))
+                    dialog.after(120, finish_restore)
+        restore_button = ttk.Button(dialog, text='启用所选历史版本', command=restore)
+        restore_button.pack()
     ttk.Button(bar, text='来源版本', command=manage).pack(side='left')
     listing = tk.Listbox(win, width=90, height=12, exportselection=False)
     listing.pack(fill='both', expand=True)
