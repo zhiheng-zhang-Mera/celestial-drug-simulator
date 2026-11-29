@@ -4,6 +4,7 @@ import sqlite3
 import tkinter as tk
 from tkinter import ttk, messagebox
 from tkinter.scrolledtext import ScrolledText
+from src.project_review import open_review
 
 
 def records(db, brief_id):
@@ -34,6 +35,12 @@ def records(db, brief_id):
             if (report.get('research_task') or {}).get('brief_id') == brief_id:
                 yield '报告', title, report
                 yield '模型与参数', title, {'模型': report.get('model_description'), '参数集': report.get('parameter_set')}
+    if 'project_reviews' in tables:
+        for target, owner, state, reason, recorded in db.execute(
+                'SELECT target,owner,state,reason,recorded FROM project_reviews WHERE brief_id=? ORDER BY id DESC', (brief_id,)):
+            kind, title, payload = json.loads(target)
+            yield '审查历史', f'{state} · {title}', dict(责任人=owner, 状态=state, 意见=reason,
+                                                   时间=recorded, 目标类型=kind, 原始版本=payload)
     for kind, title, detail in db.execute('SELECT kind,title,detail FROM project_materials WHERE brief_id=? ORDER BY id DESC', (brief_id,)):
         yield kind, title, detail
 
@@ -97,6 +104,15 @@ def open_project(parent, db, brief_id):
         detail.delete('1.0', 'end')
         refresh()
 
+    def review():
+        selected = listing.curselection()
+        if not selected or items[selected[0]][0] == '审查历史':
+            messagebox.showinfo('项目审查', '请先选择要审查的项目资料。', parent=win)
+            return
+        open_review(win, db, brief_id, items[selected[0]])
+        refresh()
+
+    ttk.Button(bar, text='审查所选资料', command=review).pack(side='left')
     listing.bind('<<ListboxSelect>>', show)
     ttk.Button(bar, text='登记项目资料', command=add).pack(side='left')
     refresh()
