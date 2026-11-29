@@ -35,6 +35,17 @@ def connect():
         CREATE INDEX IF NOT EXISTS fact_name ON facts(name COLLATE NOCASE);
         CREATE INDEX IF NOT EXISTS fact_partner ON facts(partner);
     """)
+    if db.execute('PRAGMA user_version').fetchone()[0] == 0:
+        try:
+            with db:
+                db.execute('BEGIN IMMEDIATE')
+                if db.execute('PRAGMA user_version').fetchone()[0] == 0:
+                    for (provider,) in db.execute('SELECT provider FROM imports').fetchall():
+                        rebuild_edges(db, provider)
+                    db.execute('PRAGMA user_version = 1')
+        except BaseException:
+            db.close()
+            raise
     return db
 
 

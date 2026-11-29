@@ -23,7 +23,8 @@ def open_metabolism(parent):
     records = []
     status = tk.StringVar(win)
     def load():
-        path = filedialog.askopenfilename(parent=win, title='选择本机数据库导出文件', filetypes=[(provider.get(), TABLES[provider.get()][1])] if provider.get() in TABLES else [('XML', '*.xml')])
+        choose = filedialog.askopenfilenames if provider.get() in TABLES else filedialog.askopenfilename
+        path = choose(parent=win, title='选择本机数据库导出文件', filetypes=[(provider.get(), TABLES[provider.get()][1])] if provider.get() in TABLES else [('XML', '*.xml')])
         if path:
             basis = simpledialog.askstring('本机使用授权', '填写该文件的许可名称、版本或授权依据：', parent=win)
             if not basis or not basis.strip():

@@ -32,6 +32,23 @@ KINDS = ('药物身份', '药物相互作用', '药物与酶', '药物靶点', '
 
 def import_xml(request):
     provider, filename, mode, basis = request
+    if isinstance(filename, (tuple,list)):
+        paths = sorted(map(Path, filename))
+        if not paths or provider not in TABLES:
+            raise ValueError('此来源不支持多文件快照。')
+        if len(paths) == 1:
+            return import_xml((provider, str(paths[0]), mode, basis))
+        digest = sha256()
+        def combined():
+            for path in paths:
+                with path.open('rb') as stream:
+                    part = file_digest(stream, 'sha256')
+                    digest.update(part.digest())
+                    stream.seek(0)
+                    for accession, name, kind, partner, data, version in TABLES[provider][0](stream):
+                        yield accession, name, kind, partner, dict(data, 来源文件=path.name,
+                                                                 来源文件哈希=part.hexdigest()), version
+        return replace(provider, ' + '.join(p.name for p in paths), combined(), digest, mode, basis)
     path = Path(filename)
     with path.open('rb') as stream:
         if provider in TABLES:
