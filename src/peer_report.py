@@ -2,7 +2,7 @@
 import json
 
 
-def render(title, tags, notes, saved, revision, report):
+def render(title, tags, notes, saved, revision, report, detailed=True):
     task = (report.get('research_task') or {}).get('description', {})
     lines = [title, f'归档时间 {saved} UTC · {tags}', '', '用途：研究模拟与证据复核。观察记录描述原研究条件；模拟结果不能用于个体治疗决策。', '', '研究目的与范围']
     for key in ('研究问题', '目的', '研究对象或人群', '条件和范围', '主要终点', '范围之外'):
@@ -47,5 +47,7 @@ def render(title, tags, notes, saved, revision, report):
     lines.extend(['', '复现信息', revision])
     for key in ('simulator_version', 'schema_version', 'snapshot_id', 'snapshot_sha256', 'input_sha256'):
         lines.append(f"{key}：{report.get(key) or '未保存'}")
+    if not detailed:
+        return '\n'.join(lines)
     lines.extend(['', '完整输入、结果与证据快照', json.dumps(report, ensure_ascii=False, indent=2)])
     return '\n'.join(lines)

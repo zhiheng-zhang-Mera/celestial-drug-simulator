@@ -73,6 +73,17 @@ def archive_window(parent, connect, regimen, catalog_id, navigate=None):
             revision = reassessment(report, catalog_id)
             if action == 'inspect':
                 inspect_report(win, report)
+            elif action in ('summary', 'full'):
+                viewer = tk.Toplevel(win)
+                viewer.title(title + (' · 摘要' if action == 'summary' else ' · 详情'))
+                body = ScrolledText(viewer, width=90, height=32, wrap='word')
+                body.pack(fill='both', expand=True)
+                body.insert('end', render_peer_report(title, tags, notes, saved, revision, report, detailed=action == 'full'))
+                body.configure(state='disabled')
+                viewer.transient(win)
+                viewer.grab_set()
+                win.wait_window(viewer)
+                win.grab_set()
             elif action == 'copy':
                 inputs = report.get('run_inputs')
                 if not inputs:
@@ -132,7 +143,7 @@ def archive_window(parent, connect, regimen, catalog_id, navigate=None):
     ttk.Button(search, text='反查受影响的结论', command=trace_changes).pack(side='left')
     bar = ttk.Frame(win)
     bar.pack(fill='x')
-    for label, callback in [('归档当前结果', save), ('查看历史快照', lambda: handle('inspect')),
+    for label, callback in [('归档当前结果', save), ('摘要', lambda: handle('summary')), ('详细报告', lambda: handle('full')), ('查看历史快照', lambda: handle('inspect')),
                             ('复制为新任务', lambda: handle('copy')), ('导出文本报告', lambda: handle('export'))]:
         ttk.Button(bar, text=label, command=callback).pack(side='left')
     refresh()
