@@ -934,7 +934,7 @@ class RegimenWorkspace(tk.Frame):
 
         pd = person.get('pd')
         if pd:
-            self._card_heading(card, '性激素表达作用（PD）', base)
+            self._card_heading(card, '药效学作用（PD）', base)
             summary = ui.text(card, pd['summary'], size=10, fg=PAPER['ink'], bg=base,
                               wraplength=max(220, wrap - 32))
             summary.pack(fill='x', pady=(3, 0))
