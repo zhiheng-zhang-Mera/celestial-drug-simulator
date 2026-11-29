@@ -1,0 +1,55 @@
+"""Assemble a simulation and its research context before label lookup."""
+import copy
+from src.backend.simulation.preflight import inspect_inputs
+from src.backend.evidence.source_scope import compare as compare_source_scopes
+from src.backend.interactions.combination import summarize as combination_summary
+from src.backend.mechanisms.action_chain import build_chains
+from src.backend.physiology.system_relations import system_view
+from src.backend.validation import external_comparison
+from src.backend.uncertainty.run_uncertainty import summarize as summarize_uncertainty
+from src.backend.interactions import pair_research
+from src.backend.pharmacokinetics import time_course
+from src.backend.tissues import tissue_research
+from src.backend.simulation.engine import simulate
+
+
+def run(rows, context, task_snapshot, check):
+    result = simulate(copy.deepcopy(rows), copy.deepcopy(context))
+    result['run_inputs'] = copy.deepcopy(dict(rows=rows, context=context, task=task_snapshot))
+    result['preflight'] = check
+    result['uncertainty'] = summarize_uncertainty(result, check)
+    result['tissue_comparison'] = tissue_research.compare_tissues(result['entries'])
+    result['external_comparison'] = external_comparison.comparison_report(result)
+    result['time_windows'] = time_course.summarize(result)
+    result['pair_research'] = pair_research.research_view(result)
+    if task_snapshot:
+        result['research_task'] = copy.deepcopy(task_snapshot)
+        fields = task_snapshot['description']
+        missing = [name for name in ('主要终点', '关注的时间范围', '研究类型') if not fields.get(name)]
+        result['research_task']['limitations'] = [
+            f'{name}未指定；结果仅按当前方案展示，相关研究问题仍需人工解释。' for name in missing
+        ]
+    return result
+
+
+def preflight(rows, context, task_snapshot):
+    check = inspect_inputs(rows, context)
+    if task_snapshot and not check['blocked']:
+        comparisons = compare_source_scopes(task_snapshot.get('source_scopes', []),
+                                            task_snapshot['description'], rows)
+        check['source_applicability'] = comparisons
+        for item in comparisons:
+            notes = list(item['differences'])
+            if item['missing']:
+                notes.append('来源未注明：' + '、'.join(item['missing']))
+            if notes:
+                check['findings'].append(('警告', f"《{item['source']['title']}》外推风险待复核：" + ' '.join(notes)))
+    return check
+
+
+def attach_evidence(result, items, online):
+    from src.application.services.substances import analyze_labels
+    result['label_analysis'] = analyze_labels(items, online=online)
+    result['combination_coverage'] = combination_summary(result)
+    result['action_chains'] = build_chains(result)
+    result['system_relations'] = system_view(result['action_chains'])

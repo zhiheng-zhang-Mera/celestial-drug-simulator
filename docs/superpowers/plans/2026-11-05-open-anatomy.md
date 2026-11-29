@@ -2,7 +2,7 @@
 
 Goal: replace primitive organ/muscle volumes with source-backed anatomical contours while preserving existing evidence interactions.
 Architecture: pinned BodyParts3D3.0 binary STL inputs -> deterministic vertex clustering -> small committed JSON mesh bundle. Standard-library build script; Tk runtime only. Original license/attribution separate from product code.
-Spec: latest Owner request and docs/BODY_UI_FIGMA.md; same external feature checkout, no release/merge.
+Spec: latest Owner request and docs/product/BODY_UI_FIGMA.md; same external feature checkout, no release/merge.
 
 Approaches considered: enrich procedural ellipsoids (insufficient contour fidelity); import whole Z-Anatomy atlas (large toolchain/mixed source licenses); selected pinned BodyParts3D meshes (chosen implementation judgment: accurate provenance and small runtime subset).
 

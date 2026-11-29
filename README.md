@@ -1,6 +1,9 @@
 # Drug Simulator
 
-Implementation update (2026-11-05): the feature branch contains a local multi-drug research UI, custom parameter scenarios, source-linked candidate records and fail-closed pair reporting. See [running and limitations](docs/RUNNING.md). The design below remains the broader target; real combination prediction and independent scientific validation are not complete.
+[目录、调用关系与兼容入口](docs/architecture/directory-index.md)
+
+
+Implementation update (2026-11-05): the feature branch contains a local multi-drug research UI, custom parameter scenarios, source-linked candidate records and fail-closed pair reporting. See [running and limitations](docs/development/RUNNING.md). The design below remains the broader target; real combination prediction and independent scientific validation are not complete.
 
 Packaging update (2026-11-12): the repository now ships its own complete per-user installer and host-wide single-instance guard. `./installer/Install.ps1 -CheckOnly` checks Python 3.12+/Tk and pip; `./installer/Install.ps1` installs to `%LOCALAPPDATA%\Celestial\Programs\Celestial-Drug-Simulator`, creates desktop/Start-menu shortcuts that target the installed `.venv\Scripts\pythonw.exe -m src.app` (never cmd/bat), and writes a dependency report. `-Uninstall` removes shortcuts and the install directory while keeping user data. A second launch focuses the existing window and exits with `CELESTIAL_ALREADY_RUNNING` (code 3); double-process evidence is produced by `./scripts/Test-SingleInstance.ps1`. See [installer/README.md](installer/README.md) and [installer/EVIDENCE.md](installer/EVIDENCE.md).
 
@@ -32,7 +35,7 @@ Packaging update (2026-11-12): the repository now ships its own complete per-use
 - **纯新主机自动安装 Python 未实测（NOT_RUN）**：本机已有 Python 3.14.3 + Tk。
 - **Throne 子项目入口实际启动本模块未在本仓验收（NOT_RUN）**：本仓只提供
   `celestial-product.json` 注册信息；Throne 侧发现/启动在 Celestial-Throne 仓验收。
-- `node --test tests/web_anatomy.test.mjs` 未运行；未录制 GUI 视频；未做 Android/移动端验收。
+- `node --test tests/frontend/web_anatomy.test.mjs` 未运行；未录制 GUI 视频；未做 Android/移动端验收。
 
 ### 能做到什么程度
 

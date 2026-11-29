@@ -8,7 +8,7 @@
 
 - Windows 10/11 x64，普通用户权限（**不需要管理员**）。
 - Python 3.12+ 且包含 Tk；pip 可用。
-- 核心 Tk 工作流无必需第三方 Python 包（见 `docs/RUNNING.md`）：
+- 核心 Tk 工作流无必需第三方 Python 包（见 `docs/development/RUNNING.md`）：
   - `PySide6 / QtWebEngine 6.12` 仅原生嵌入解剖视图使用，缺失时产品自动回退简化视图；
   - `numpy` 仅 `tools/build_web_anatomy.py` 构建期使用，运行时不导入。
   默认安装不下载这两个可选包（体积大、非必需）；需要原生解剖视图时可手动安装：

@@ -3,6 +3,7 @@
 Online identity and section checks precede persistence. Mechanism observations are
 qualitative evidence, never an admission to a concentration or dosing model.
 """
+from src.infrastructure.filesystem.paths import INSTALL_ROOT
 from copy import deepcopy
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -11,19 +12,18 @@ from pathlib import Path
 import re
 import tempfile
 from urllib.parse import urlencode, urlparse
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import build_opener
+from src.external import openfda
+from src.external.openfda import MAX_RESPONSE_BYTES, TIMEOUT_SECONDS, _validate_api_url
 from uuid import UUID
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = INSTALL_ROOT
 CACHE_DIR = ROOT / 'data' / 'cache' / 'drug_labels'
 API_URL = 'https://api.fda.gov/drug/label.json'
-MAX_RESPONSE_BYTES = 1_000_000
 CACHE_MAX_BYTES = 64_000
-TIMEOUT_SECONDS = 8
 STALE_DAYS = 30
-_LIBRARY = json.loads((ROOT / 'data' / 'drug_profiles.json').read_text(encoding='utf-8'))
-_PROFILES = _LIBRARY['profiles']
+from src.backend.evidence.substance_profiles import _LIBRARY, _PROFILES, resolve_name, profile_for
 _FACT_RULES = {
     'estradiol': ('estrogen_partial_cyp3a4_metabolism',
                   r'estrogens are metabolized partially by cytochrome p450 3a4\s*\(cyp3a4\)',
@@ -41,29 +41,6 @@ def _digest(value):
                              allow_nan=False).encode()).hexdigest()
 
 
-def resolve_name(name):
-    """Resolve only explicit exact aliases, never esters, combinations or substrings."""
-    if not isinstance(name, str):
-        return None
-    normalized = name.strip().casefold()
-    matches = [compound_id for compound_id, profile in _PROFILES.items()
-               if normalized in {n.casefold() for n in [*profile['aliases'], profile['name'], compound_id]}]
-    return matches[0] if len(matches) == 1 else None
-
-
-def profile_for(compound_id, route='oral'):
-    """Curated display defaults only; unknown identities return None."""
-    if not isinstance(compound_id, str) or compound_id not in _PROFILES:
-        return None
-    result = deepcopy(_PROFILES[compound_id])
-    result['compound_id'] = compound_id
-    if route != result['route']:
-        result.update(route=route, formulation='未建立此给药途径的剂型参数', half_life_h=None,
-                      population='此给药途径资料不足', facts=[], source_url='', source_section='',
-                      parameter_note='给药途径不匹配：此途径没有已整理的参数，不能沿用口服参数。')
-    return result
-
-
 def _query_url(compound_id):
     # Only whitelisted public English ingredient names reach the HTTP adapter.
     name = _PROFILES[compound_id]['lookup_name']
@@ -72,30 +49,8 @@ def _query_url(compound_id):
         'limit': 1, 'sort': 'effective_time:desc'})
 
 
-def _validate_api_url(url):
-    parsed = urlparse(url)
-    if (parsed.scheme != 'https' or parsed.netloc != 'api.fda.gov'
-            or parsed.path != '/drug/label.json' or parsed.fragment):
-        raise ValueError('非授权公共标签地址')
-
-
-class _OfficialRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        _validate_api_url(newurl)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
 def fetch(url):
-    """Bounded HTTPS fetch; redirects are checked before any redirected request."""
-    _validate_api_url(url)
-    request = Request(url, headers={'User-Agent': 'CelestialDrugResearch/0.5',
-                                    'Accept': 'application/json'})
-    with build_opener(_OfficialRedirect()).open(request, timeout=TIMEOUT_SECONDS) as response:
-        _validate_api_url(response.geturl())
-        raw = response.read(MAX_RESPONSE_BYTES + 1)
-    if len(raw) > MAX_RESPONSE_BYTES:
-        raise ValueError('标签响应超过大小上限')
-    return raw
+    return openfda.fetch(url, opener_factory=build_opener)
 
 
 def _text(label, section):

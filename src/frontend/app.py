@@ -37,11 +37,11 @@ def window_title():
 
 def build(window):
     """Construct the full window and return its main parts (used by app and tools)."""
-    from src.frontend import ui_theme as ui
-    from src.frontend.body_ui import AnatomyWorkspace, apply_theme
-    from src.frontend.regimen_ui import RegimenWorkspace
+    from src.frontend import theme as ui
+    from src.frontend.physiology.body_ui import AnatomyWorkspace, apply_theme
+    from src.frontend.regimen.regimen_ui import RegimenWorkspace
     from src.frontend.navigation import SegmentedNav
-    from src.backend.simulation import load_catalog
+    from src.application.services.home import load_catalog
 
     window._celestial_branding = apply_window_icon(window, 'celestial-drug-simulator')
     window.title(window_title())
@@ -136,7 +136,7 @@ def build(window):
         data_var.set('在线查询就绪 · 仅发送药名' if online else '离线资料 · 使用本地缓存与来源事实')
 
     catalog = load_catalog()
-    from src.external.pharmacopoeia import load_entries
+    from src.application.services.substances import load_entries
     for entry in load_entries(include_cache=False):
         if entry.get('has_profile'):
             catalog['compounds'].setdefault(entry['identity'], {})
@@ -147,7 +147,7 @@ def build(window):
     regimen.body = body
     body.pack(fill='both', expand=True)
     regimen.pack(fill='both', expand=True)
-    from src.frontend.workspace import Workspace
+    from src.frontend.home.workspace import Workspace
     workspace = Workspace(stack, regimen, nav.select, catalog)
     workspace.grid(row=0, column=0, sticky='nsew')
     nav.select('workspace')

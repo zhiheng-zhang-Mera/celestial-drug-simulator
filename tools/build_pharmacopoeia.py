@@ -17,8 +17,8 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PROFILES = ROOT / 'data' / 'drug_profiles.json'
-CATALOG = ROOT / 'data' / 'catalog.json'
+PROFILES = ROOT / 'data' / 'drugs' / 'drug_profiles.json'
+CATALOG = ROOT / 'data' / 'reference' / 'catalog.json'
 LABEL_CACHE = ROOT / 'data' / 'cache' / 'drug_labels'
 OUTPUT = ROOT / 'data' / 'pharmacopoeia' / 'index.json'
 

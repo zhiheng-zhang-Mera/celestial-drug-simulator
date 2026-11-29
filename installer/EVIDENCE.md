@@ -14,7 +14,7 @@ python -B -m unittest discover -s tests
 # 原有 103 项 + 新增 test_single_instance 6 项
 ```
 
-（仓库 `docs/HTML_EMBEDDING.md` 所述 `node --test tests/web_anatomy.test.mjs` 是前端
+（仓库 `docs/development/HTML_EMBEDDING.md` 所述 `node --test tests/frontend/web_anatomy.test.mjs` 是前端
 可选测试，本次未运行；不影响 Python 安装器验收。）
 
 ## 2. 安装器（临时根，真实执行）
@@ -46,7 +46,7 @@ python -B -m unittest discover -s tests
 脚本以 UTF-8 BOM 保存以兼容 5.1 的 ANSI 默认编码。
 
 可选增强检查（仅报告，不自动下载）：`PySide6`、`numpy` 在临时 venv 中为 `MISSING`。
-核心 Tk 工作流按 `docs/RUNNING.md` 不依赖它们；原生 3D 解剖视图会回退简化视图。
+核心 Tk 工作流按 `docs/development/RUNNING.md` 不依赖它们；原生 3D 解剖视图会回退简化视图。
 手动启用原生视图：`& <install>\.venv\Scripts\python.exe -m pip install "PySide6==6.12.0" "numpy>=2.0"`。
 
 ## 3. 单实例（真实双进程）
@@ -66,6 +66,6 @@ python -B -m unittest discover -s tests
 - 原生 PySide6/QtWebEngine 解剖视图未在临时 venv 中实测（默认不安装该可选包；
   本机系统 Python 有 PySide6 6.12.0，但安装出的 venv 是隔离的）。核心 Tk 工作流已由
   109 项测试与真实启动覆盖。
-- `node --test tests/web_anatomy.test.mjs` 未运行（前端可选测试）。
+- `node --test tests/frontend/web_anatomy.test.mjs` 未运行（前端可选测试）。
 - 安装器不写注册表卸载项、不签名、不创建防火墙规则；`-Uninstall` 为正式卸载方式。
 - 双进程验证会短暂显示真实 GUI 窗口，验证后已强制结束进程。

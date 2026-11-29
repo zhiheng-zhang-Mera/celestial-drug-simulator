@@ -6,7 +6,7 @@ accent underline and weight rather than a filled block.
 """
 import tkinter as tk
 
-from src.frontend import ui_theme
+from src.frontend import theme as ui_theme
 
 
 class SegmentedNav(tk.Frame):
