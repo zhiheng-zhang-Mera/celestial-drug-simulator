@@ -1,11 +1,16 @@
 """Per-brief literature notes and extraction review queue."""
 from src.application.services.literature import (
+    save_note,
     SCOPE_FIELDS,
-    notes_store,
-    source_scope_store,
+    notes_ensure_notes,
+    notes_ensure_revisions,
+    notes_get_note,
+    notes_newest_notes,
+    notes_revisions,
+    source_scope_ordered_notes,
 )
 import json
-from src.infrastructure.persistence.errors import StorageError, StorageConflict
+from src.infrastructure.persistence.errors import StorageError
 import tkinter as tk
 from tkinter import messagebox, ttk, filedialog
 from pathlib import Path
@@ -54,8 +59,8 @@ def open_literature(parent, db, brief_id):
         messagebox.showinfo('文献记录', '请先保存或选择研究任务。', parent=parent)
         return
     try:
-        notes_store.ensure_notes(db)
-        notes_store.ensure_revisions(db)
+        notes_ensure_notes(db)
+        notes_ensure_revisions(db)
     except StorageError as exc:
         messagebox.showerror('无法打开文献记录', str(exc), parent=parent)
         return
@@ -103,7 +108,7 @@ def open_literature(parent, db, brief_id):
     def refresh():
         rows.clear()
         notes.delete(0, 'end')
-        for identity, raw in notes_store.newest_notes(db, (brief_id,)):
+        for identity, raw in notes_newest_notes(db, (brief_id,)):
             record = json.loads(raw)
             if pending.get() and record['复核进度'] == '人工已复核':
                 continue
@@ -133,20 +138,7 @@ def open_literature(parent, db, brief_id):
                 return
         raw = json.dumps(record, ensure_ascii=False)
         try:
-            with db:
-                if active is None:
-                    identity = notes_store.insert_note(db, (brief_id, raw)).lastrowid
-                else:
-                    prior = notes_store.get_note(db, (active, brief_id)).fetchone()
-                    if prior is None:
-                        raise StorageConflict('所选文献已不存在，请重新选择。')
-                    latest = notes_store.latest_revision(db, (active,)).fetchone()
-                    if latest != prior:
-                        notes_store.preserve_prior(db, (active, prior[0]))
-                    notes_store.update_note(db, (raw, active, brief_id))
-                    identity = active
-                if active is None or raw != prior[0]:
-                    notes_store.append_revision(db, (identity, raw))
+            identity = save_note(db, brief_id, active, raw)
             refresh()
             new()
             for index, item in enumerate(rows):
@@ -161,9 +153,9 @@ def open_literature(parent, db, brief_id):
         if active is None:
             messagebox.showinfo('来源历史', '请先选择已保存的来源。', parent=win)
             return
-        revisions = list(notes_store.revisions(db, (active,)))
+        revisions = list(notes_revisions(db, (active,)))
         if not revisions:
-            current = notes_store.get_note(db, (active, brief_id)).fetchone()
+            current = notes_get_note(db, (active, brief_id))
             if current:
                 revisions.append(('旧版记录，登记时间未知', current[0]))
         viewer = tk.Toplevel(win)
@@ -184,7 +176,7 @@ def open_literature(parent, db, brief_id):
 
     def compare_sources():
         grouped = {}
-        for identity, raw in source_scope_store.ordered_notes(db, (brief_id,)):
+        for identity, raw in source_scope_ordered_notes(db, (brief_id,)):
             note = json.loads(raw)
             key = note.get('参数对照名称', '').strip() or f'未登记对照参数 · #{identity}'
             grouped.setdefault(key, []).append((identity, note))

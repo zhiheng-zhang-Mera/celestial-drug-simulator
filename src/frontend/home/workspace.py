@@ -1,14 +1,12 @@
 """Local workspace overview and index of user-exported reports."""
 from src.application.services.home import (
     connect,
-    knowledge_browser_store,
+    workspace_overview,
     remember_report,
-    workspace_store,
 )
 import json
 from src.infrastructure.persistence.errors import StorageError
 import tkinter as tk
-from contextlib import closing
 from pathlib import Path
 from tkinter import messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
@@ -72,18 +70,13 @@ class Workspace(ttk.Frame):
         self.reports.delete(0, 'end')
         pending = 0
         try:
-            with closing(connect()) as db:
-                tables = {row[0] for row in knowledge_browser_store.tables(db)}
-                if 'briefs' in tables:
-                    for identity, raw, edited in workspace_store.recent_briefs(db):
-                        self.ids.append(identity)
-                        self.briefs.insert('end', f"{edited} UTC · {json.loads(raw)['研究问题']}")
-                if 'literature_notes' in tables:
-                    pending = sum(json.loads(raw).get('复核进度') != '人工已复核'
-                                  for raw, in workspace_store.literature_contents(db))
-                for path, saved in workspace_store.recent_exports(db):
-                    self.paths.append(path)
-                    self.reports.insert('end', f'{saved} UTC · {path}')
+            briefs, pending, reports = workspace_overview()
+            for identity, question, edited in briefs:
+                self.ids.append(identity)
+                self.briefs.insert('end', f'{edited} UTC · {question}')
+            for path, saved in reports:
+                self.paths.append(path)
+                self.reports.insert('end', f'{saved} UTC · {path}')
         except (StorageError, OSError, ValueError, KeyError) as exc:
             self.summary.set(f'无法读取完整工作区：{exc}')
             return

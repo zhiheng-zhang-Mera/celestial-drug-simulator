@@ -13,3 +13,19 @@ from src.backend.simulation.preflight import inspect_inputs
 from src.backend.tissues import tissue_research
 from src.backend.validation import external_comparison
 from src.infrastructure.persistence.repositories import scenario_dialog as scenario_dialog_store
+
+
+def scenario_dialog_get_scenario(session, parameters):
+    return session.one(scenario_dialog_store.get_scenario, parameters)
+
+
+def scenario_dialog_insert_scenario(session, parameters):
+    return session.insert(scenario_dialog_store.insert_scenario, parameters)
+
+
+def scenario_dialog_scenarios(session):
+    return session.rows(scenario_dialog_store.scenarios)
+
+
+def prepare_scenarios(session):
+    session.perform(records.prepare)

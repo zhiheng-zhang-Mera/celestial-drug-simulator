@@ -6,10 +6,6 @@ job as before, and the analysis output is read as structured sections instead of
 a string wall.  Business calls (simulate / analyze_labels / normalize_context)
 are unchanged.
 """
-import copy
-import json
-import queue
-import threading
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from tkinter.scrolledtext import ScrolledText
@@ -24,12 +20,13 @@ from src.application.services.regimen import (
     external_comparison,
     pair_research,
     report_model,
-    simulate,
     time_course,
     tissue_research,
 )
-from src.application.services.regimen_input import editor_item, PRODUCT_FIELDS
-from src.application.workflows.simulation_workflow import attach_evidence, preflight, run as run_workflow
+from src.application.services.regimen_input import editor_item, PRODUCT_FIELDS, validate_rows
+from src.application.workflows.simulation_workflow import execute, preflight
+from src.application.tasks.manager import TaskManager
+from src.application.contracts.simulation import SimulationRequest, TaskState, ReportExport
 from src.frontend.simulation.preflight_dialog import show_preflight
 from src.frontend.results.result_help import open_reading_guide
 from src.frontend.results.exposure_explorer import open_exposure
@@ -102,9 +99,9 @@ class RegimenWorkspace(tk.Frame):
         self.result = None
         self.context = {}
         self.body = None
-        self.generation = 0
+        self.tasks = TaskManager(execute)
         self.busy = False
-        self.mail = queue.Queue()
+        self.bind('<Destroy>', lambda event: self.tasks.cancel() if event.widget is self else None, add='+')
         self.tabs = tabs
         self.on_data_state = on_data_state
         self.task_snapshot = None
@@ -455,7 +452,8 @@ class RegimenWorkspace(tk.Frame):
 
     def invalidate(self, *_):
         self.run_state.set('输入已修改' if self.rows else '尚未开始')
-        self.generation += 1
+        self.tasks.cancel()
+        self.busy = False
         self.result = None
         self.exposure.delete(*self.exposure.get_children())
         self.show('输入或方案已变化，点击“分析联用机制”更新结果。')
@@ -492,7 +490,7 @@ class RegimenWorkspace(tk.Frame):
                 candidate[int(selected[0])] = item
             else:
                 candidate.append(item)
-            simulate(candidate, self.context)
+            validate_rows(candidate, self.context)
             self.rows = candidate
             self.refresh()
         except (ValueError, OverflowError) as exc:
@@ -574,58 +572,25 @@ class RegimenWorkspace(tk.Frame):
     def run_checked(self, check):
         self.invalidate()
         self.results.select('report')
-        try:
-            result = run_workflow(self.rows, self.context, self.task_snapshot, check)
-        except (ValueError, OverflowError) as exc:
-            self.run_state.set('运行失败')
-            self.status.set(f'{exc}。方案仍在内存，可修改后重试。')
-            return
-        self.run_state.set('正在处理 · 可以切换页面，关闭程序会中止查询')
+        inputs = dict(rows=self.rows, context=self.context, task=self.task_snapshot)
+        self.tasks.submit(SimulationRequest(inputs, check, self.online.get()))
         self.busy = True
-        generation = self.generation
-        items = copy.deepcopy(self.rows)
-        online = self.online.get()
-        self.status.set('查询公开药物说明书中…仅发送药物成分名称，不发送剂量、生理或基因信息。'
-                        if online else '正在校验离线资料…')
-
-        def work():
-            try:
-                attach_evidence(result, items, online)
-                self.mail.put((generation, result, None))
-            except Exception as exc:  # the worker must always answer the UI
-                self.mail.put((generation, result, str(exc) or type(exc).__name__))
-
-        threading.Thread(target=work, daemon=True).start()
+        self.run_state.set('正在处理 · 可以切换页面，关闭程序会中止查询')
+        self.status.set('查询公开说明书时仅发送目录成分名。' if self.online.get() else '正在校验离线资料…')
 
     def poll(self):
-        try:
-            if not self.winfo_exists():
-                return
-        except tk.TclError:
-            return
-        try:
-            generation, result, error = self.mail.get_nowait()
+        task = self.tasks.current()
+        if self.busy and task.state == TaskState.FAILED:
             self.busy = False
-            if generation != self.generation:
-                self.status.set('查询结束，但输入已变化；旧结果已丢弃，请重新分析。')
-            else:
-                records = (result.get('label_analysis') or {}).get('records', [])
-                issues = [str(record.get('error') or record.get('cache_error'))
-                          for record in records if record.get('error') or record.get('cache_error')]
-                if error:
-                    issues.append(error)
-                state = '部分完成' if issues else '已完成'
-                coverage = ('资料受限' if any(entry.get('gaps') for entry in result['entries']) else '按模型范围输出')
-                exposure = '可查看采样点' if result['curves'] else '不适用'
-                result['run_status'] = dict(state=state, evidence=coverage, exposure=exposure,
-                                            errors=issues, review='结果需复核')
-                self.result = result
-                self.display_result(result)
-                self.run_state.set(f'{state} · {coverage} · 结果需复核')
-                self.status.set(('；'.join(issues) + '。可重新分析或改用离线资料。' if issues else '')
-                                + '本次结果仅在内存中；可切换页面，关闭前请归档或导出。')
-        except queue.Empty:
-            pass
+            self.run_state.set('运行失败')
+            self.status.set(f'{task.error.message}。方案仍在内存，可修改后重试。')
+        elif self.busy and task.state == TaskState.COMPLETED:
+            self.busy = False
+            self.result = task.result.report
+            self.display_result(self.result)
+            status = self.result['run_status']
+            self.run_state.set(f"{status['state']} · {status['evidence']} · 结果需复核")
+            self.status.set('；'.join(status['errors'] + ['本次结果仅在内存中；关闭前请归档或导出。']))
         self.after(100, self.poll)
 
     def display_result(self, result):
@@ -1166,17 +1131,13 @@ class RegimenWorkspace(tk.Frame):
                                             filetypes=[('JSON', '*.json')])
         if path:
             try:
-                with open(path, 'w', encoding='utf-8') as stream:
-                    json.dump(self.result, stream, ensure_ascii=False, indent=2, allow_nan=False)
-                from src.infrastructure.persistence.errors import StorageError
-                from src.frontend.home.workspace import remember_report
-                try:
-                    remember_report(path)
-                except (OSError, StorageError) as exc:
-                    self.status.set(f'报告已保存到 {path}；工作区索引更新失败：{exc}')
+                from src.application.services.reports import export_report
+                index_error = export_report(ReportExport(path, self.result))
+                if index_error:
+                    self.status.set(f'报告已保存到 {path}；工作区索引更新失败：{index_error}')
                     return
                 self.status.set('已保存报告：' + path)
-            except OSError as exc:
+            except (ValueError, TypeError, OSError) as exc:
                 self.status.set(str(exc))
 
     def open_context(self):

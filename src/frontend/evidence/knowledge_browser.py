@@ -1,7 +1,10 @@
 """Search local knowledge and retain explicit bookmarks and viewing history."""
+from src.application.services.research_session import open_session
 from src.application.services.evidence import (
-    knowledge_browser_store,
-    load_reviews,
+    documents,
+    record_visit,
+    knowledge_browser_activities,
+    knowledge_browser_ensure_activity,
 )
 import json
 from src.infrastructure.persistence.errors import StorageError
@@ -11,36 +14,6 @@ from tkinter.scrolledtext import ScrolledText
 from urllib.parse import urlsplit
 import webbrowser
 
-from src.application.services.substances import (
-    load_entries,
-    profile_for,
-)
-
-
-def documents(db, catalog):
-    for entry in load_entries():
-        key = entry['identity']
-        yield '物质', key, entry['display'], [entry, profile_for(key), catalog['compounds'].get(key)]
-    for key, review in load_reviews().get('drugs', {}).items():
-        yield '机制', key, review.get('canonical_name', key), review
-    for item in catalog['interactions']:
-        yield '研究证据', item['id'], ' × '.join([item['perpetrator'], item['victim']]), item
-    tables = {row[0] for row in knowledge_browser_store.tables(db)}
-    if 'briefs' in tables:
-        for key, raw in knowledge_browser_store.brief_index(db):
-            doc = json.loads(raw)
-            yield '研究任务', str(key), doc['研究问题'], doc
-    if 'report_archive' in tables:
-        for key, title, tags, notes, raw in knowledge_browser_store.report_index(db):
-            yield '历史报告', str(key), title, {'标签': tags, '备注': notes, '报告': json.loads(raw)}
-    if 'substance_sources' in tables:
-        for key, raw in knowledge_browser_store.substance_index(db):
-            doc = json.loads(raw)
-            yield '本地物质来源', str(key), doc['名称'], doc
-    if 'literature_notes' in tables:
-        for key, raw in knowledge_browser_store.literature_index(db):
-            doc = json.loads(raw)
-            yield '文献', str(key), doc['文献题名'], doc
 
 
 def source_urls(value):
@@ -57,8 +30,7 @@ def source_urls(value):
 
 def open_knowledge(parent, connect, catalog):
     try:
-        db = connect()
-        knowledge_browser_store.ensure_activity(db)
+        db = open_session(connect, knowledge_browser_ensure_activity)
         docs = {(kind, key): (title, data, json.dumps(data, ensure_ascii=False).casefold())
                 for kind, key, title, data in documents(db, catalog)}
     except (ValueError, StorageError, OSError) as exc:
@@ -84,7 +56,7 @@ def open_knowledge(parent, connect, catalog):
     links.pack(fill='x')
 
     def refresh(*_):
-        activity = {(k, i): (f, v) for k, i, f, v in knowledge_browser_store.activities(db)}
+        activity = {(k, i): (f, v) for k, i, f, v in knowledge_browser_activities(db)}
         listing.delete(0, 'end')
         visible.clear()
         words = query.get().casefold().split()
@@ -104,12 +76,7 @@ def open_knowledge(parent, connect, catalog):
         key = visible[selection[0]]
         title, data, _ = docs[key]
         try:
-            with db:
-                knowledge_browser_store.ensure_item(db, key)
-                if favorite:
-                    knowledge_browser_store.toggle_favorite(db, key)
-                else:
-                    knowledge_browser_store.mark_viewed(db, key)
+            record_visit(db, key, favorite)
         except StorageError as exc:
             messagebox.showerror('无法更新浏览记录', str(exc), parent=win)
             return

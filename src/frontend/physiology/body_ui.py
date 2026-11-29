@@ -3,7 +3,8 @@
 Data still comes from ``src.anatomy`` unchanged; this module only decides how
 regions, status codes and provenance are presented to the reader.
 """
-import threading
+from src.application.tasks.manager import TaskManager
+from src.application.contracts.simulation import TaskState
 import tkinter as tk
 from tkinter import ttk
 from urllib.parse import urlparse
@@ -11,7 +12,7 @@ import webbrowser
 
 from src.application.services.physiology import REGIONS, region_details
 from src.frontend.physiology.web_body import WebBody
-from src.application.services.substances import pharmacopoeia
+from src.application.services import substances
 from src.frontend import theme as ui
 
 try:
@@ -84,7 +85,7 @@ class AnatomyWorkspace(tk.Frame):
         self.columnconfigure(0, weight=1)
         self.rowconfigure(1, weight=1)
         self._catalog = catalog
-        self._pharma_entries = pharmacopoeia.load_entries()
+        self._pharma_entries = substances.load_entries()
         self._combo_entries = {}
         self._substances = [(entry['identity'], entry['display']) for entry in self._pharma_entries]
         self._labels = [label for _identity, label in self._substances]
@@ -142,7 +143,7 @@ class AnatomyWorkspace(tk.Frame):
         if event.keysym in ('Left', 'Right', 'Up', 'Down', 'Return', 'Escape', 'Tab'):
             return
         typed = self._query.get().strip()
-        entries = pharmacopoeia.search(typed) if typed else self._pharma_entries
+        entries = substances.search(typed) if typed else self._pharma_entries
         self._combo_entries = {entry['display']: entry for entry in entries}
         self.combo.configure(values=[entry['display'] for entry in entries])
 
@@ -150,7 +151,7 @@ class AnatomyWorkspace(tk.Frame):
         typed = self._query.get().strip()
         entry = self._combo_entries.get(typed)
         if entry is None:
-            matches = pharmacopoeia.search(typed)
+            matches = substances.search(typed)
             entry = matches[0] if len(matches) == 1 else None
         if entry is not None:
             self._apply_entry(entry)
@@ -166,7 +167,7 @@ class AnatomyWorkspace(tk.Frame):
         self.choice.set(entry['display'])
         self._query.set(entry['display'])
         note = entry.get('note') or ''
-        self.pharm_status.set(pharmacopoeia.source_label(entry) + ((' · ' + note) if note else ''))
+        self.pharm_status.set(substances.source_label(entry) + ((' · ' + note) if note else ''))
 
     def _restore_substance(self, _event=None):
         self._query.set(self.choice.get())
@@ -181,26 +182,27 @@ class AnatomyWorkspace(tk.Frame):
         self.mayo_button.configure(state='disabled')
         self.pharm_status.set('正在从 Mayo 查询（仅发送药物名称）…')
 
-        def work():
-            try:
-                record = pharmacopoeia.MayoClient().update(query)
-            except pharmacopoeia.PharmacopoeiaError as error:
-                self.after(0, lambda failure=error: self._mayo_finished(None, failure))
-            except Exception as error:  # the worker must always answer the UI
-                wrapped = pharmacopoeia.PharmacopoeiaError('MAYO_UNKNOWN', str(error))
-                self.after(0, lambda failure=wrapped: self._mayo_finished(None, failure))
-            else:
-                self.after(0, lambda saved=record: self._mayo_finished(saved, None))
+        job = TaskManager(substances.refresh_mayo)
+        job.submit(query)
 
-        threading.Thread(target=work, daemon=True).start()
+        def poll():
+            task = job.current()
+            if task.state == TaskState.COMPLETED:
+                self._mayo_finished(task.result, None)
+            elif task.state == TaskState.FAILED:
+                self._mayo_finished(None, task.error)
+            else:
+                self.after(100, poll)
+
+        self.after(100, poll)
 
     def _mayo_finished(self, record, error):
         self.mayo_button.configure(state='normal')
         if error is not None:
             self.pharm_status.set(
-                f"Mayo 更新失败（{error.code}）：{error} 可点「打开 Mayo 搜索」人工核对。")
+                f"Mayo 更新失败（{error.kind}）：{error.message} 可点「打开 Mayo 搜索」人工核对。")
             return
-        self._pharma_entries = pharmacopoeia.load_entries()
+        self._pharma_entries = substances.load_entries()
         self._combo_entries = {entry['display']: entry for entry in self._pharma_entries}
         self.combo.configure(values=[entry['display'] for entry in self._pharma_entries])
         stamp = str(record.get('retrieved_at', ''))[:19].replace('T', ' ')
@@ -211,7 +213,7 @@ class AnatomyWorkspace(tk.Frame):
         query = self._query.get().strip()
         if not query or query == '未选择物质':
             query = 'drug'
-        webbrowser.open(pharmacopoeia.search_url(query))
+        webbrowser.open(substances.search_url(query))
 
     # -------------------------------------------------------------------- split
     def _build_split(self):

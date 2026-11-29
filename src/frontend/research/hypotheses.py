@@ -1,5 +1,9 @@
 """Append-only hypothesis revisions attached to a local research brief."""
-from src.application.services.research import hypotheses_store
+from src.application.services.research import (
+    hypotheses_append_revision,
+    hypotheses_ensure_revisions,
+    hypotheses_revisions,
+)
 import json
 from src.infrastructure.persistence.errors import StorageError, StorageConflict
 import tkinter as tk
@@ -29,7 +33,7 @@ def open_hypotheses(parent, db, brief_id):
         messagebox.showinfo('研究假设', '请先保存或选择研究任务。', parent=parent)
         return
     try:
-        hypotheses_store.ensure_revisions(db)
+        hypotheses_ensure_revisions(db)
     except StorageError as exc:
         messagebox.showerror('无法打开假设记录', str(exc), parent=parent)
         return
@@ -54,7 +58,7 @@ def open_hypotheses(parent, db, brief_id):
     current = None
 
     def refresh():
-        rows[:] = hypotheses_store.revisions(db, (brief_id,))
+        rows[:] = hypotheses_revisions(db, (brief_id,))
         history.delete(0, 'end')
         for _, revision, content, recorded in rows:
             record = json.loads(content)
@@ -87,8 +91,7 @@ def open_hypotheses(parent, db, brief_id):
         identity = current[0] if current else uuid4().hex
         revision = current[1] + 1 if current else 1
         try:
-            with db:
-                hypotheses_store.append_revision(db, (brief_id, identity, revision, json.dumps(record, ensure_ascii=False)))
+            hypotheses_append_revision(db, (brief_id, identity, revision, json.dumps(record, ensure_ascii=False)))
         except StorageConflict:
             messagebox.showinfo('已有后续版本', '请从最新版本继续修订，或另建假设。', parent=win)
             return

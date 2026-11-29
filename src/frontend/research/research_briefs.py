@@ -1,6 +1,9 @@
 """Local research briefs, ordered by the most recent edit."""
+from src.application.services.research_session import open_session
 from src.application.services.research import (
-    research_briefs_store,
+    save_brief,
+    research_briefs_briefs,
+    research_briefs_ensure_briefs,
     source_scopes,
 )
 from src.infrastructure.persistence.errors import StorageError
@@ -29,8 +32,7 @@ def open_briefs(parent, brief_id=None, on_start=None):
 
     from src.application.services.research import connect
     try:
-        db = connect()
-        research_briefs_store.ensure_briefs(db)
+        db = open_session(connect, research_briefs_ensure_briefs)
     except (OSError, StorageError) as exc:
         messagebox.showerror('无法打开本机研究记录', str(exc), parent=parent)
         return
@@ -65,7 +67,7 @@ def open_briefs(parent, brief_id=None, on_start=None):
     active = None
 
     def reload():
-        rows[:] = research_briefs_store.briefs(db)
+        rows[:] = research_briefs_briefs(db)
         listing.delete(0, 'end')
         for _, content in rows:
             listing.insert('end', json.loads(content).get(FIELDS[0], ''))
@@ -89,14 +91,7 @@ def open_briefs(parent, brief_id=None, on_start=None):
             return
         content = json.dumps(record, ensure_ascii=False)
         try:
-            with db:
-                if active is None:
-                    cursor = research_briefs_store.insert_brief(db, (content,))
-                    saved_id = cursor.lastrowid
-                else:
-                    research_briefs_store.update_brief(db, (content, active))
-                    saved_id = active
-            active = saved_id
+            active = save_brief(db, active, content)
             reload()
             listing.selection_set(next(i for i, row in enumerate(rows) if row[0] == active))
             return active, record

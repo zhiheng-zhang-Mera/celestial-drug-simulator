@@ -10,7 +10,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
-import tempfile
+from src.infrastructure.filesystem.json_storage import write_json
 from urllib.parse import urlencode, urlparse
 from urllib.request import build_opener
 from src.external import openfda
@@ -23,7 +23,7 @@ CACHE_DIR = ROOT / 'data' / 'cache' / 'drug_labels'
 API_URL = 'https://api.fda.gov/drug/label.json'
 CACHE_MAX_BYTES = 64_000
 STALE_DAYS = 30
-from src.backend.evidence.substance_profiles import _LIBRARY, _PROFILES, resolve_name, profile_for
+from src.shared.substance_profiles import LIBRARY as _LIBRARY, PROFILES as _PROFILES, resolve_name, profile_for
 _FACT_RULES = {
     'estradiol': ('estrogen_partial_cyp3a4_metabolism',
                   r'estrogens are metabolized partially by cytochrome p450 3a4\s*\(cyp3a4\)',
@@ -170,16 +170,7 @@ def _write_cache(compound_id, path, payload):
     if path.is_symlink():
         raise ValueError('拒绝覆盖链接缓存')
     envelope = {'schema': 1, 'content_sha256': _digest(payload), 'payload': payload}
-    temporary = None
-    try:
-        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent,
-                                         prefix=compound_id + '-', suffix='.tmp', delete=False) as handle:
-            temporary = Path(handle.name)
-            json.dump(envelope, handle, ensure_ascii=False, indent=2, allow_nan=False)
-        temporary.replace(path)
-    finally:
-        if temporary is not None and temporary.exists():
-            temporary.unlink()
+    write_json(path, envelope)
 
 
 def _record(compound_id, payload, status):

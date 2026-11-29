@@ -1,6 +1,7 @@
 """External module source and conditioned-research workspace."""
 import json
-import threading
+from src.application.tasks.manager import TaskManager
+from src.application.contracts.simulation import TaskState
 import tkinter as tk
 from tkinter import ttk
 import webbrowser
@@ -28,8 +29,8 @@ HELP_TEXTS = {
 
 
 def open_pgx(parent):
-    from src.application.services.evidence import refresh_sources, load_snapshot, MAYO_URL
-    from src.application.services.physiology import estimate
+    from src.application.services.evidence import refresh_public_sources, MAYO_URL
+    from src.application.services.physiology import estimate_with_snapshot
     window = tk.Toplevel(parent)
     window.title('Celestial Drug · 来源与基因机制')
     window.geometry('880x580')
@@ -114,7 +115,7 @@ def open_pgx(parent):
                 data[key] = float(data[key])
             data.update(scenario_confirmed=assumption.get(), route='oral',
                         compound_id='atomoxetine', concomitants=[])
-            result = estimate(data, load_snapshot())
+            result = estimate_with_snapshot(data)
             show(result)
             status.set('计算完成：条件化人群研究估计，不是个人暴露预测或联用安全结论。')
         except (ValueError, OSError) as exc:
@@ -125,24 +126,18 @@ def open_pgx(parent):
         refresh_button.configure(state='disabled')
         invalidate()
         status.set('正在读取固定公共资料；不会上传输入…')
-        results = []
-
-        def work():
-            try:
-                results.append(refresh_sources())
-            except Exception as exc:  # reported to the user, never hidden
-                results.append({'error': str(exc)})
-
-        threading.Thread(target=work, daemon=True).start()
+        job = TaskManager(refresh_public_sources)
+        job.submit(None)
 
         def poll():
             if not window.winfo_exists():
                 return
-            if not results:
+            task = job.current()
+            if task.state not in (TaskState.COMPLETED, TaskState.FAILED):
                 window.after(100, poll)
                 return
             refresh_button.configure(state='normal')
-            show(results[0])
+            show(task.result if task.error is None else {'error': task.error.message})
             status.set('刷新已结束，请核对各来源状态；失败不等于连接成功。')
 
         window.after(100, poll)

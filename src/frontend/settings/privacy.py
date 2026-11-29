@@ -31,7 +31,7 @@ def open_privacy(parent, connect):
             return
         try:
             destination = Path(target).resolve()
-            backup_database(connect, current, destination)
+            backup_database(current, destination)
             messagebox.showinfo('备份已保存', str(destination), parent=win)
         except (ValueError, OSError, StorageError) as exc:
             messagebox.showerror('备份失败', str(exc), parent=win)

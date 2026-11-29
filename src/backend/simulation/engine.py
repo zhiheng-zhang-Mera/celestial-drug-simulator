@@ -23,12 +23,11 @@ def digest(value):
                              separators=(',', ':'), allow_nan=False).encode()).hexdigest()
 
 
-def simulate(items, context=None, *, inspect_only=False):
+def _prepare(items, context):
     normalized_context = normalize_context(context)
     if not isinstance(items, list) or not 1 <= len(items) <= 32:
         raise ValueError('方案必须包含 1 到 32 种药物。')
     catalog = load_catalog()
-    sources = {source['id']: source for source in catalog['sources']}
     entries, regimes, names, identities = [], [], set(), set()
     for raw in items:
         if not isinstance(raw, dict): raise ValueError('无效药物条目。')
@@ -41,7 +40,7 @@ def simulate(items, context=None, *, inspect_only=False):
             raise ValueError('未知药物类型。')
         if kind == 'catalog':
             if compound_id not in catalog['compounds']:
-                from src.backend.evidence.substance_profiles import profile_for
+                from src.shared.substance_profiles import profile_for
                 profile=profile_for(compound_id, raw.get('route','oral'))
                 if profile is None: raise ValueError('来源库无此药物 ID。')
                 catalog['compounds'][compound_id]=profile
@@ -85,8 +84,19 @@ def simulate(items, context=None, *, inspect_only=False):
         entry['model_scope'] = assess(entry, regimen)
         entries.append(entry)
         regimes.append(regimen)
+    return normalized_context, catalog, entries, regimes
+
+
+def inspect_inputs(items, context=None):
+    _, catalog, entries, _ = _prepare(items, context)
+    return dict(entries=entries, snapshot_id=catalog['snapshot_id'])
+
+
+def simulate(items, context=None, *, inspect_only=False):
     if inspect_only:
-        return dict(entries=entries, snapshot_id=catalog['snapshot_id'])
+        return inspect_inputs(items, context)
+    normalized_context, catalog, entries, regimes = _prepare(items, context)
+    sources = {source['id']: source for source in catalog['sources']}
     active_regimes=[r for r in regimes if r is not None]
     times = sorted({max((r.count - 1) * r.interval_h + 5 * r.half_life_h for r in active_regimes) * i / 100
                     for i in range(101)} | {i * r.interval_h for r in active_regimes for i in range(r.count)}) if active_regimes else []

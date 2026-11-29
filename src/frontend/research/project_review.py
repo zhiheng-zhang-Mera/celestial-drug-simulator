@@ -1,5 +1,9 @@
 """Append-only reviews for a frozen project item and explicit public excerpts."""
-from src.application.services.research import project_review_store
+from src.application.services.research import (
+    project_review_ensure_reviews,
+    project_review_insert_review,
+    project_review_reviews,
+)
 import hashlib
 import json
 from pathlib import Path
@@ -13,7 +17,7 @@ def open_review(parent, db, brief_id, item):
     kind, title, payload = item
     snapshot = json.dumps(item, ensure_ascii=False, sort_keys=True)
     version = hashlib.sha256(snapshot.encode()).hexdigest()
-    project_review_store.ensure_reviews(db)
+    project_review_ensure_reviews(db)
     win = tk.Toplevel(parent)
     win.title(f'项目审查 · {kind} · {title}')
     win.transient(parent)
@@ -37,7 +41,7 @@ def open_review(parent, db, brief_id, item):
     excerpt.pack(fill='x')
 
     def refresh():
-        rows[:] = project_review_store.reviews(db, (brief_id, version))
+        rows[:] = project_review_reviews(db, (brief_id, version))
         history.delete(0, 'end')
         for person, status, _, _, date in rows:
             history.insert('end', f'{date} UTC · {status} · {person}')
@@ -57,9 +61,8 @@ def open_review(parent, db, brief_id, item):
             messagebox.showinfo('缺少审查记录', '请填写责任人和意见或修改理由。', parent=win)
             return
         try:
-            with db:
-                project_review_store.insert_review(db, (brief_id, version, snapshot, person, state.get(), text,
-                                               excerpt.get('1.0', 'end-1c').strip()))
+            project_review_insert_review(db, (brief_id, version, snapshot, person, state.get(), text,
+                                           excerpt.get('1.0', 'end-1c').strip()))
             refresh()
         except StorageError as exc:
             messagebox.showerror('审查保存失败', str(exc), parent=win)

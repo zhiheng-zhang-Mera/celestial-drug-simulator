@@ -1,5 +1,6 @@
 """Assemble a simulation and its research context before label lookup."""
 import copy
+from src.application.contracts.simulation import PreflightResult, SimulationRequest, SimulationResult
 from src.backend.simulation.preflight import inspect_inputs
 from src.backend.evidence.source_scope import compare as compare_source_scopes
 from src.backend.interactions.combination import summarize as combination_summary
@@ -32,7 +33,7 @@ def run(rows, context, task_snapshot, check):
     return result
 
 
-def preflight(rows, context, task_snapshot):
+def preflight(rows, context, task_snapshot) -> PreflightResult:
     check = inspect_inputs(rows, context)
     if task_snapshot and not check['blocked']:
         comparisons = compare_source_scopes(task_snapshot.get('source_scopes', []),
@@ -53,3 +54,25 @@ def attach_evidence(result, items, online):
     result['combination_coverage'] = combination_summary(result)
     result['action_chains'] = build_chains(result)
     result['system_relations'] = system_view(result['action_chains'])
+
+def execute(request: SimulationRequest) -> SimulationResult:
+    """Execute an approved input snapshot and retain partial evidence on provider failure."""
+    if request.check['blocked']:
+        raise ValueError('方案未通过运行前检查。')
+    inputs = request.inputs
+    result = run(inputs['rows'], inputs['context'], inputs['task'], request.check)
+    issues = []
+    try:
+        attach_evidence(result, inputs['rows'], request.online)
+    except Exception as exc:
+        issues.append(str(exc) or type(exc).__name__)
+    records = (result.get('label_analysis') or {}).get('records', [])
+    issues.extend(str(row.get('error') or row['cache_error']) for row in records
+                  if row.get('error') or row.get('cache_error'))
+    result['run_status'] = {
+        'state': '部分完成' if issues else '已完成',
+        'evidence': '资料受限' if any(row.get('gaps') for row in result['entries']) else '按模型范围输出',
+        'exposure': '可查看采样点' if result['curves'] else '不适用',
+        'errors': issues, 'review': '结果需复核',
+    }
+    return SimulationResult(result, not issues)

@@ -1,9 +1,14 @@
 """Append-only local report snapshots."""
+from src.application.services.research_session import open_session
 from src.application.services.reports import (
     affected_reports,
     reassessment,
     render as render_peer_report,
-    report_archive_store,
+    report_archive_ensure_archive,
+    report_archive_get_report,
+    report_archive_insert_report,
+    report_archive_report_detail,
+    report_archive_reports,
 )
 from contextlib import closing
 import json
@@ -18,8 +23,7 @@ from tkinter.scrolledtext import ScrolledText
 
 def archive_window(parent, connect, regimen, catalog_id, navigate=None):
     try:
-        db = connect()
-        report_archive_store.ensure_archive(db)
+        db = open_session(connect, report_archive_ensure_archive)
     except (StorageError, OSError) as exc:
         messagebox.showerror('无法打开报告档案', str(exc), parent=parent)
         return
@@ -43,7 +47,7 @@ def archive_window(parent, connect, regimen, catalog_id, navigate=None):
     def refresh():
         ids.clear()
         listing.delete(0, 'end')
-        for identity, title, tags, saved in report_archive_store.reports(db):
+        for identity, title, tags, saved in report_archive_reports(db):
             ids.append(identity)
             listing.insert('end', f'#{identity} · {saved} UTC · {title} · {tags}')
 
@@ -53,8 +57,7 @@ def archive_window(parent, connect, regimen, catalog_id, navigate=None):
             messagebox.showinfo('报告归档', '请先完成模拟并填写标题。', parent=win)
             return
         try:
-            with db:
-                report_archive_store.insert_report(db, (title, tags, notes, json.dumps(regimen.result, ensure_ascii=False, allow_nan=False)))
+            report_archive_insert_report(db, (title, tags, notes, json.dumps(regimen.result, ensure_ascii=False, allow_nan=False)))
             refresh()
             listing.selection_set(0)
         except (StorageError, ValueError) as exc:
@@ -66,7 +69,7 @@ def archive_window(parent, connect, regimen, catalog_id, navigate=None):
             messagebox.showinfo('报告档案', '请先选择一份历史报告。', parent=win)
             return
         try:
-            title, tags, notes, saved, raw = report_archive_store.get_report(db, (ids[chosen[0]],)).fetchone()
+            title, tags, notes, saved, raw = report_archive_get_report(db, (ids[chosen[0]],))
             report = json.loads(raw)
             revision = reassessment(report, catalog_id)
             if action == 'inspect':
@@ -108,7 +111,7 @@ def archive_window(parent, connect, regimen, catalog_id, navigate=None):
     def detail(_event):
         index = listing.curselection()
         if index:
-            title, tags, notes, raw = report_archive_store.report_detail(db, (ids[index[0]],)).fetchone()
+            title, tags, notes, raw = report_archive_report_detail(db, (ids[index[0]],))
             for field, value in zip(fields, (title, tags, notes)):
                 field.set(value)
             status.set(reassessment(json.loads(raw), catalog_id))

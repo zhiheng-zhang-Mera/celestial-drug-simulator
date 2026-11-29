@@ -1,8 +1,11 @@
 """Browse independent substance sources and keep local product records."""
+from src.application.services.research_session import open_session
 from src.application.services.substances import (
     load_entries,
     profile_for,
-    substance_catalog_store,
+    substance_catalog_ensure_sources,
+    substance_catalog_insert_source,
+    substance_catalog_sources,
 )
 import json
 from src.infrastructure.persistence.errors import StorageError
@@ -20,8 +23,7 @@ STATES = ('待审核', '资料缺失', '存在冲突', '已过期', '已撤回')
 def open_catalog(parent, connect, catalog):
     try:
         index = load_entries()
-        db = connect()
-        substance_catalog_store.ensure_sources(db)
+        db = open_session(connect, substance_catalog_ensure_sources)
     except (StorageError, ValueError, OSError) as exc:
         messagebox.showerror('目录读取失败', str(exc), parent=parent)
         return
@@ -74,7 +76,7 @@ def open_catalog(parent, connect, catalog):
                 if compound.get('source_id') in source_map:
                     public.append(source_map[compound['source_id']])
             records[key] = (key, entry['display'], public, [])
-        for key, raw in substance_catalog_store.sources(db):
+        for key, raw in substance_catalog_sources(db):
             note = json.loads(raw)
             records.setdefault(key, (key, note['名称'], [], []))[3].append(note)
         listing.delete(0, 'end')
@@ -119,8 +121,7 @@ def open_catalog(parent, connect, catalog):
                 messagebox.showinfo('缺少资料', '请填写名称及来源；个人记录可注明自述。', parent=form)
                 return
             try:
-                with db:
-                    substance_catalog_store.insert_source(db, (key, json.dumps(note, ensure_ascii=False)))
+                substance_catalog_insert_source(db, (key, json.dumps(note, ensure_ascii=False)))
             except StorageError as exc:
                 messagebox.showerror('无法保存来源', str(exc), parent=form)
                 return

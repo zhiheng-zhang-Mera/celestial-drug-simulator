@@ -1,5 +1,5 @@
 """Build and validate regimen inputs for the research simulation."""
-from src.backend.simulation.engine import simulate
+from src.backend.simulation.engine import inspect_inputs
 from src.backend.simulation.dose_events import parse_events, calendar_bounds
 from src.backend.mechanisms.action_chain import read_annotations
 from src.backend.interactions import pair_research
@@ -68,5 +68,9 @@ def editor_item(values, route, custom=False, advanced=False, category='medicine'
     calendar_bounds(start, end, course, events, item['interval_h'], item['count'])
     item.update(start_at=start, end_at=end, course=course)
     item.update(schedule_origin=origin, event_text=text, administration_events=events)
-    simulate([item])
+    validate_rows([item])
     return item
+
+
+def validate_rows(rows, context=None):
+    return inspect_inputs(rows, context)

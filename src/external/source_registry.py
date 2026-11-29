@@ -1,11 +1,13 @@
 """Bounded public-source adapters. No patient parameters accepted or transmitted."""
 from src.infrastructure.filesystem.paths import INSTALL_ROOT
+from src.infrastructure.filesystem.json_storage import write_json
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.request import Request, urlopen
+from urllib.request import Request
+from src.external.transport import open_source
 
 ROOT = INSTALL_ROOT
 CACHE = ROOT / 'data' / 'cache' / 'sources.json'
@@ -16,8 +18,10 @@ from src.external.mayo import mayo_facts
 
 def fetch(url):
     # URLs are fixed constants, never derived from a genetic/profile input.
+    if url not in (*URLS.values(), MAYO_URL):
+        raise ValueError('未登记的公共来源地址。')
     request = Request(url, headers={'User-Agent': 'CelestialDrugResearch/0.4', 'Accept': 'application/json,text/html'})
-    with urlopen(request, timeout=15) as response:
+    with open_source(request, timeout=15) as response:
         if response.url.split('/')[2] != url.split('/')[2]: raise ValueError('Unexpected source redirect host')
         body = response.read(2_000_001)
         if len(body) > 2_000_000: raise ValueError('Source response exceeds limit')
@@ -38,9 +42,7 @@ def refresh_sources(path=CACHE, transport=fetch):
     except Exception as exc:
         snapshot['mayo'] = {'status': 'FETCH_FAILED', 'url': MAYO_URL, 'error': str(exc)[:300]}
     path = Path(path); path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix('.tmp')
-    temp.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2), encoding='utf-8')
-    temp.replace(path)
+    write_json(path, snapshot)
     return snapshot
 
 def load_snapshot(path=CACHE):

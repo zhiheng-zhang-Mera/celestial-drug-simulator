@@ -1,4 +1,5 @@
 from src.infrastructure.filesystem.paths import INSTALL_ROOT
+from src.infrastructure.filesystem.json_storage import write_json
 import json
 from pathlib import Path
 import re
@@ -26,5 +27,5 @@ def read_cache(identity, cache_dir=None):
 def write_cache(record, cache_dir=None):
     path = cache_path(record.get('identity') or record.get('query'), cache_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    write_json(path, record, newline=True)
     return path

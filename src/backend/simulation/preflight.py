@@ -1,10 +1,10 @@
 """Pre-run findings derived from the same input validation used by simulation."""
-from src.backend.simulation.engine import simulate
+from src.backend.simulation.engine import inspect_inputs as inspect_model_inputs
 
 
 def inspect_inputs(items, context):
     try:
-        basis = simulate(items, context, inspect_only=True)
+        basis = inspect_model_inputs(items, context)
     except (ValueError, TypeError, OverflowError, KeyError) as exc:
         return {'blocked': True, 'scope': '输入需要修正', 'findings': [('阻断', str(exc))]}
 

@@ -1,7 +1,11 @@
 """Save, branch and compare local research scenarios."""
+from src.application.services.research_session import open_session
 from src.application.services.regimen import (
+    prepare_scenarios,
     records as scenarios,
-    scenario_dialog_store,
+    scenario_dialog_get_scenario,
+    scenario_dialog_insert_scenario,
+    scenario_dialog_scenarios,
 )
 import json
 from src.infrastructure.persistence.errors import StorageError
@@ -12,8 +16,7 @@ from tkinter.scrolledtext import ScrolledText
 
 def open_scenarios(parent, connect, regimen, navigate):
     try:
-        db = connect()
-        scenarios.prepare(db)
+        db = open_session(connect, prepare_scenarios)
     except (OSError, StorageError) as exc:
         messagebox.showerror('无法打开情景', str(exc), parent=parent)
         return
@@ -42,7 +45,7 @@ def open_scenarios(parent, connect, regimen, navigate):
     def refresh():
         ids.clear()
         listing.delete(0, 'end')
-        for identity, ancestor, name, note, date in scenario_dialog_store.scenarios(db):
+        for identity, ancestor, name, note, date in scenario_dialog_scenarios(db):
             ids.append(identity)
             origin = f' · 源自 #{ancestor}' if ancestor else ''
             listing.insert('end', f'#{identity} {name}{origin} · {date} UTC · {note}')
@@ -53,9 +56,8 @@ def open_scenarios(parent, connect, regimen, navigate):
             messagebox.showinfo('情景名称', '请为新快照命名。', parent=win)
             return
         try:
-            with db:
-                row = scenario_dialog_store.insert_scenario(db, (getattr(regimen, 'scenario_id', None), name, notes.get(), scenarios.serialize(inputs())))
-            regimen.scenario_id = row.lastrowid
+            row = scenario_dialog_insert_scenario(db, (getattr(regimen, 'scenario_id', None), name, notes.get(), scenarios.serialize(inputs())))
+            regimen.scenario_id = row
             refresh()
             listing.selection_set(0)
             title.set('')
@@ -64,7 +66,7 @@ def open_scenarios(parent, connect, regimen, navigate):
             messagebox.showerror('情景保存失败', str(exc), parent=win)
 
     def read(index):
-        row = scenario_dialog_store.get_scenario(db, (ids[index],)).fetchone()
+        row = scenario_dialog_get_scenario(db, (ids[index],))
         return row[0], json.loads(row[1])
 
     def action(restore=False, template=False):

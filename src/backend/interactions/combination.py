@@ -1,6 +1,6 @@
 """Component provenance and pair-level evidence coverage for a regimen."""
 from itertools import combinations
-from src.backend.evidence.substance_profiles import resolve_name
+from src.shared.substance_profiles import resolve_name
 
 
 def summarize(result):

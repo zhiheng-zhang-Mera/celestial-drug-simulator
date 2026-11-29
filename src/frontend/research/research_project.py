@@ -1,8 +1,8 @@
 """Browse the saved evidence and run artifacts belonging to one research brief."""
 from src.application.services.research import (
-    knowledge_browser_store,
-    research_project_store,
-    source_scope_store,
+    records,
+    research_project_ensure_materials,
+    research_project_insert_material,
 )
 import json
 from src.infrastructure.persistence.errors import StorageError
@@ -12,48 +12,11 @@ from tkinter.scrolledtext import ScrolledText
 from src.frontend.research.project_review import open_review
 
 
-def records(db, brief_id):
-    tables = {r[0] for r in knowledge_browser_store.tables(db)}
-    brief = json.loads(research_project_store.brief_content(db, (brief_id,)).fetchone()[0])
-    yield '研究问题与人群', brief['研究问题'], brief
-    if 'literature_notes' in tables:
-        for key, raw in source_scope_store.ordered_notes(db, (brief_id,)):
-            note = json.loads(raw)
-            yield '文献', f"#{key} {note['文献题名']}", note
-    if 'hypothesis_revisions' in tables:
-        seen_hypotheses = set()
-        for key, version, raw in research_project_store.hypothesis_revisions(db, (brief_id,)):
-            note = json.loads(raw)
-            if key not in seen_hypotheses and note.get('实验或外部数据验证计划'):
-                yield '当前验证计划', f"{note.get('研究进度', '未登记计划')} · {note['陈述']}", {
-                    '假设标识': key, '版本': version, **note}
-            seen_hypotheses.add(key)
-            yield '假设', f"v{version} {note['陈述']}", dict(note, hypothesis_id=key)
-    if 'scenarios' in tables:
-        for title, raw in research_project_store.scenario_inputs(db):
-            scenario = json.loads(raw)
-            if (scenario.get('task') or {}).get('brief_id') == brief_id:
-                yield '情景', title, scenario
-    if 'report_archive' in tables:
-        for title, raw in research_project_store.report_payloads(db):
-            report = json.loads(raw)
-            if (report.get('research_task') or {}).get('brief_id') == brief_id:
-                yield '报告', title, report
-                yield '模型与参数', title, {'模型': report.get('model_description'), '参数集': report.get('parameter_set')}
-    if 'project_reviews' in tables:
-        for target, owner, state, reason, recorded in research_project_store.reviews(db, (brief_id,)):
-            kind, title, payload = json.loads(target)
-            yield '审查历史', f'{state} · {title}', dict(责任人=owner, 状态=state, 意见=reason,
-                                                   时间=recorded, 目标类型=kind, 原始版本=payload)
-    for kind, title, detail in research_project_store.materials(db, (brief_id,)):
-        yield kind, title, detail
-
-
 def open_project(parent, db, brief_id):
     if brief_id is None:
         messagebox.showinfo('项目空间', '请先选择或保存研究任务。', parent=parent)
         return
-    research_project_store.ensure_materials(db)
+    research_project_ensure_materials(db)
     win = tk.Toplevel(parent)
     win.title(f'研究项目空间 · #{brief_id}')
     win.transient(parent)
@@ -96,8 +59,7 @@ def open_project(parent, db, brief_id):
             messagebox.showinfo('项目资料', '请填写标题和内容。', parent=win)
             return
         try:
-            with db:
-                research_project_store.insert_material(db, (brief_id, kind.get(), name, body))
+            research_project_insert_material(db, (brief_id, kind.get(), name, body))
         except StorageError as exc:
             messagebox.showerror('无法保存资料', str(exc), parent=win)
             return

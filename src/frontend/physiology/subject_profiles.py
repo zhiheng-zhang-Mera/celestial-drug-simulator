@@ -1,7 +1,11 @@
 """Manage isolated, local research-subject profiles."""
+from src.application.services.research_session import open_session
 from src.application.services.physiology import (
+    save_profile,
     normalize_context,
-    subject_profiles_store,
+    subject_profiles_delete_profile,
+    subject_profiles_ensure_profiles,
+    subject_profiles_profiles,
 )
 import json
 from src.infrastructure.persistence.errors import StorageError
@@ -15,8 +19,7 @@ from src.frontend.physiology.context_dialog import edit_context
 
 def open_profiles(parent, connect, regimen):
     try:
-        db = connect()
-        subject_profiles_store.ensure_profiles(db)
+        db = open_session(connect, subject_profiles_ensure_profiles)
     except (OSError, StorageError) as exc:
         messagebox.showerror('无法打开档案', str(exc), parent=parent)
         return
@@ -31,7 +34,7 @@ def open_profiles(parent, connect, regimen):
     rows = []
 
     def refresh(selected_id=None):
-        rows[:] = subject_profiles_store.profiles(db)
+        rows[:] = subject_profiles_profiles(db)
         listing.delete(0, 'end')
         for index, (identity, alias, _, edited) in enumerate(rows):
             listing.insert('end', f'{alias} · {edited}')
@@ -62,13 +65,7 @@ def open_profiles(parent, connect, regimen):
             now = datetime.now(timezone.utc).isoformat(timespec='seconds')
             raw = json.dumps(value, ensure_ascii=False, allow_nan=False)
             try:
-                with db:
-                    if identity is None:
-                        cursor = subject_profiles_store.insert_profile(db, (alias, raw, now))
-                        saved = cursor.lastrowid
-                    else:
-                        subject_profiles_store.update_profile(db, (raw, now, identity))
-                        saved = identity
+                saved = save_profile(db, identity, alias, raw, now)
             except StorageError as exc:
                 raise ValueError(f'档案保存失败，请核对研究代号：{exc}') from exc
             refresh(saved)
@@ -114,8 +111,7 @@ def open_profiles(parent, connect, regimen):
         row = selected()
         if row and messagebox.askyesno('删除本机档案', f'永久删除「{row[1]}」？已复制到方案、报告或导出文件的资料须分别管理。', parent=win):
             try:
-                with db:
-                    subject_profiles_store.delete_profile(db, (row[0],))
+                subject_profiles_delete_profile(db, (row[0],))
             except StorageError as exc:
                 messagebox.showerror('档案删除失败', str(exc), parent=win)
             refresh()

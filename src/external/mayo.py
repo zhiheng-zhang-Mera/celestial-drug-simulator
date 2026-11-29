@@ -6,8 +6,9 @@ from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urljoin
-from urllib.request import Request, urlopen
+from urllib.parse import quote, urljoin, urlsplit
+from urllib.request import Request
+from src.external.transport import open_source
 
 from src.external.cache import CACHE_DIR, write_cache
 from src.external.normalization import _clean, normalize
@@ -103,14 +104,20 @@ def search_url(name):
 
 
 def _default_transport(url, timeout):
+    target = urlsplit(url)
+    if target.scheme != 'https' or target.netloc != 'www.mayoclinic.org':
+        raise PharmacopoeiaError('MAYO_SOURCE', '链接超出 Mayo 来源范围。')
     request = Request(url, headers={
         'User-Agent': USER_AGENT,
         'Accept': 'text/html,application/xhtml+xml',
         'Accept-Language': 'en-US,en;q=0.9',
     })
     try:
-        with urlopen(request, timeout=timeout) as response:
-            return response.status, response.read().decode('utf-8', 'replace')
+        with open_source(request, timeout=timeout) as response:
+            raw = response.read(4_000_001)
+            if len(raw) > 4_000_000:
+                raise PharmacopoeiaError('MAYO_RESPONSE_SIZE', 'Mayo 响应超过读取上限。')
+            return response.status, raw.decode('utf-8', 'replace')
     except HTTPError as error:
         return error.code, ''
     except URLError as error:
@@ -144,6 +151,8 @@ def _drug_detail_link(links, base_url):
     """Pick the first Mayo drug monograph link from a search result page."""
     for href in links:
         target = urljoin(base_url, href)
+        if urlsplit(target).scheme != 'https' or urlsplit(target).netloc != urlsplit(base_url).netloc:
+            continue
         if '/drugs-supplements/' in target and '/description/drg-' in target:
             return target
     return None
