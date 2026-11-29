@@ -1,11 +1,11 @@
 """Browse the imported research knowledge separately from simulation output."""
 import json
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 from tkinter.scrolledtext import ScrolledText
 
 from src.application.contracts.simulation import TaskState
-from src.application.services.metabolism import KINDS, SOURCES, TABLES, find, import_xml, inspect_record, activate, versions
+from src.application.services.metabolism import KINDS, SOURCES, TABLES, find, import_xml, inspect_record, review, activate, versions
 from src.application.tasks.manager import TaskManager
 
 
@@ -25,7 +25,10 @@ def open_metabolism(parent):
     def load():
         path = filedialog.askopenfilename(parent=win, title='选择本机数据库导出文件', filetypes=[(provider.get(), TABLES[provider.get()][1])] if provider.get() in TABLES else [('XML', '*.xml')])
         if path:
-            job.submit((provider.get(), path))
+            basis = simpledialog.askstring('本机使用授权', '填写该文件的许可名称、版本或授权依据：', parent=win)
+            if not basis or not basis.strip():
+                return
+            job.submit((provider.get(), path, 'Local Licensed Data', basis.strip()))
             importer.configure(state='disabled')
             status.set('正在建立本机索引…')
             win.after(150, poll)
@@ -108,5 +111,21 @@ def open_metabolism(parent):
         if listing.curselection():
             detail.delete('1.0', 'end')
             detail.insert('end', json.dumps(inspect_record(records[listing.curselection()[0]]), ensure_ascii=False, indent=2))
+    def add_review():
+        if not listing.curselection():
+            return
+        item = records[listing.curselection()[0]]
+        state = simpledialog.askstring('复核状态', 'VERIFIED / CONFLICTED / AMBIGUOUS / UNRESOLVED', parent=win)
+        if state is None:
+            return
+        reviewer = simpledialog.askstring('复核人', '姓名或本机研究代号', parent=win)
+        reason = simpledialog.askstring('理由', '填写证据位置、对照条件和判断依据', parent=win)
+        if reviewer and reason:
+            try:
+                review(item, state.strip().upper(), reason, reviewer)
+                select(None)
+            except ValueError as exc:
+                messagebox.showerror('复核未保存', str(exc), parent=win)
+    ttk.Button(footer, text='复核所选事实', command=add_review).pack(side='right')
     listing.bind('<<ListboxSelect>>', select)
     page(0)

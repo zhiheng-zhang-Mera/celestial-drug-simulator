@@ -20,6 +20,10 @@ def connect():
         CREATE INDEX IF NOT EXISTS edges_from ON edges(subject);
         CREATE INDEX IF NOT EXISTS edges_to ON edges(object);
         CREATE INDEX IF NOT EXISTS fact_identity ON facts(provider,accession);
+        CREATE TABLE IF NOT EXISTS grants(provider TEXT,digest TEXT,mode TEXT,basis TEXT,
+            PRIMARY KEY(provider,digest));
+        CREATE TABLE IF NOT EXISTS reviews(provider TEXT,digest TEXT,assertion TEXT,state TEXT,
+            reason TEXT,reviewer TEXT,recorded TEXT);
         CREATE TABLE IF NOT EXISTS snapshots(provider TEXT, digest TEXT, filename TEXT, imported TEXT,
             PRIMARY KEY(provider,digest));
         CREATE TABLE IF NOT EXISTS archived_facts AS SELECT *, CAST(NULL AS TEXT) AS digest FROM facts WHERE 0;
@@ -71,7 +75,7 @@ def activate(provider, digest):
         db.execute('INSERT OR REPLACE INTO imports VALUES(?,?,?,?)', (provider, saved[0], digest, saved[1]))
 
 
-def replace(provider, filename, rows, digest):
+def replace(provider, filename, rows, digest, mode="本地资料", basis="历史接口未登记"):
     with closing(connect()) as db, db:
         db.execute('BEGIN IMMEDIATE')
         archive_current(db, provider)
@@ -84,6 +88,7 @@ def replace(provider, filename, rows, digest):
         if not count:
             raise ValueError('没有识别到有效条目，原索引已保留。')
         rebuild_edges(db, provider)
+        db.execute('INSERT OR REPLACE INTO grants VALUES(?,?,?,?)', (provider, digest.hexdigest(), mode, basis))
         db.execute('INSERT OR REPLACE INTO imports VALUES(?,?,?,?)',
                    (provider, filename, digest.hexdigest(), datetime.now(timezone.utc).isoformat()))
     return count
@@ -171,3 +176,21 @@ def report_references(compounds):
             matches[compound] = {'身份状态': 'PROVISIONAL', '名称候选': accession, '关系索引': refs[:50],
                                  '截断': len(refs)>50}
         return {'状态': '本机参考', '来源版本': sources, '匹配': matches}
+
+def review_history(provider, digest, key):
+    with closing(connect()) as db:
+        return db.execute("""SELECT state,reason,reviewer,recorded FROM reviews WHERE provider=? AND digest=?
+            AND assertion=? ORDER BY rowid DESC""", (provider,digest,key)).fetchall()
+
+
+def record_review(provider, digest, key, state, reason, reviewer):
+    if state not in ('VERIFIED','CONFLICTED','AMBIGUOUS','UNRESOLVED') or not reason.strip() or not reviewer.strip():
+        raise ValueError('复核需要状态、理由和复核人。')
+    with closing(connect()) as db, db:
+        db.execute('INSERT INTO reviews VALUES(?,?,?,?,?,?,?)',
+                   (provider,digest,key,state,reason.strip(),reviewer.strip(),datetime.now(timezone.utc).isoformat()))
+
+
+def grant_for(provider, digest):
+    with closing(connect()) as db:
+        return db.execute('SELECT mode,basis FROM grants WHERE provider=? AND digest=?', (provider,digest)).fetchone()

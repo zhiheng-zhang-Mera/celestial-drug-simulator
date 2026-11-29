@@ -2,13 +2,13 @@
 import json
 from pathlib import Path
 from src.backend.simulation.engine import load_catalog
-from hashlib import file_digest
+from hashlib import file_digest, sha256
 from src.external import reference_tables
 from src.external.smdb import serum_record
 from src.external.smpdb import pathway_rows
 from src.external.hmdb import metabolite_record
 from src.external.drugbank import DigestReader, drug_record, xml_records
-from src.infrastructure.persistence.metabolism_index import activate, identity_links, neighbors, replace, search, versions
+from src.infrastructure.persistence.metabolism_index import grant_for, record_review, review_history, activate, identity_links, neighbors, replace, search, versions
 from src.shared.substance_profiles import resolve_name
 
 SOURCES = {'DrugBank': ('drugbank', 'drug', drug_record), 'HMDB': ('hmdb', 'metabolite', metabolite_record),
@@ -27,16 +27,16 @@ KINDS = ('药物身份', '药物相互作用', '药物与酶', '药物靶点', '
 
 
 def import_xml(request):
-    provider, filename = request
+    provider, filename, mode, basis = request
     path = Path(filename)
     with path.open('rb') as stream:
         if provider in TABLES:
             digest = file_digest(stream, 'sha256')
             stream.seek(0)
-            return replace(provider, path.name, TABLES[provider][0](stream), digest)
+            return replace(provider, path.name, TABLES[provider][0](stream), digest, mode, basis)
         reader = DigestReader(stream)
         rows = xml_records(reader, *SOURCES[provider])
-        return replace(provider, path.name, rows, reader.digest)
+        return replace(provider, path.name, rows, reader.digest, mode, basis)
 
 
 def find(query, kind='', offset=0):
@@ -55,6 +55,8 @@ def find(query, kind='', offset=0):
 def inspect_record(record):
     provider, accession = record['来源'], record['标识']
     result = dict(record)
+    result['授权登记'] = grant_for(provider, record['文件 SHA-256']) or '旧版快照未登记'
+    result['复核历史'] = review_history(*review_identity(record))
     result['来源页面'] = SOURCE_URL[provider] + accession
     result['两步关系网络（最多80条）'] = neighbors(f'{provider}:{accession}')
     details = record['资料']
@@ -98,3 +100,12 @@ def inspect_record(record):
                        '跨库标识关联，结构标识相同' if both and all(c['InChIKey'] for c in cards) else
                        '跨库标识关联，结构证据不完整' if both else '缺少另一数据库的对应身份记录')
     return result
+
+def review_identity(record):
+    raw = [record[k] for k in ('标识','资料类别','关联标识','资料')]
+    key = sha256(json.dumps(raw, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+    return record['来源'], record['文件 SHA-256'], key
+
+
+def review(record, state, reason, reviewer):
+    record_review(*review_identity(record), state, reason, reviewer)
