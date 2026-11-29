@@ -21,8 +21,12 @@ def drug_record(node):
                '产品制剂': [{'名称': product.findtext('name'), '剂型': product.findtext('dosage-form'),
                          '规格': product.findtext('strength'), '途径': product.findtext('route')}
                         for product in node.findall('products/product')],
+               '药物状态': fields(node,'groups/group'), '代谢说明': node.findtext('metabolism'),
+               '蛋白结合': node.findtext('protein-binding'), '排泄途径': node.findtext('route-of-elimination'),
                '结构': structures, '数据库标识': ids, '机制': node.findtext('mechanism-of-action')}
     yield key, name, '药物身份', '', details
+    for observation in fields(node, 'food-interactions/food-interaction'):
+        yield key, name, '药食交互', '', {'来源描述': observation}
     for interaction in node.findall('drug-interactions/drug-interaction'):
         other = interaction.findtext('drugbank-id')
         if other:

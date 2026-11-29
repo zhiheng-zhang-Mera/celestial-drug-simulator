@@ -16,6 +16,10 @@ def metabolite_record(node):
                 '样本': values(node, 'biological_properties/biospecimen_locations/biospecimen'),
                 '细胞位置': values(node, 'biological_properties/cellular_locations/cellular'),
                 '本体术语': values(node, 'ontology//term')}
+    origins = {'endogenous':'Endogenous','drug metabolite':'Drug-derived','food':'Dietary',
+               'microbial metabolite':'Microbiome-derived','environmental pollutant':'Environmental'}
+    identity['来源分类'] = sorted({origins[term.strip().lower()] for term in identity['本体术语']
+                                  if term.strip().lower() in origins}) or ['Unclassified']
     yield accession, name, '代谢物身份', dbid, identity
     for series, kind in [('normal_concentrations', '参考浓度'), ('abnormal_concentrations', '异常观察浓度')]:
         for obs in node.findall(series + '/concentration'):

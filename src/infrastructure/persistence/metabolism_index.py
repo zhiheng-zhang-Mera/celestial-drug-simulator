@@ -117,7 +117,7 @@ def replace(provider, filename, rows, digest, mode="本地资料", basis="历史
     return count
 
 
-def search(query, kind, offset):
+def search(query, kind, offset, categories=()):
     term = '%' + query.strip().replace('!', '!!').replace('%', '!%').replace('_', '!_') + '%'
     pair = [value.strip().upper() for value in query.split('+')]
     if len(pair) == 2 and all(re.fullmatch(r'DB[0-9]+', value) for value in pair):
@@ -128,13 +128,16 @@ def search(query, kind, offset):
                   AND ((accession=? AND partner=?) OR (accession=? AND partner=?))
                 ORDER BY accession, f.rowid LIMIT 51 OFFSET ?""",
                 (kind, kind, *pair, *reversed(pair), offset)).fetchall()
+    condition = ''
+    if categories:
+        condition = ' AND kind IN (' + ','.join('?' for _ in categories) + ')'
     with closing(connect()) as db:
-        return db.execute("""SELECT f.provider, accession, name, kind, partner, details, version,
+        return db.execute(f"""SELECT f.provider, accession, name, kind, partner, details, version,
             filename, digest, imported FROM facts f JOIN imports i ON i.provider=f.provider
             WHERE (?='' OR kind=?) AND (name LIKE ? ESCAPE '!' OR accession LIKE ? ESCAPE '!'
-            OR partner LIKE ? ESCAPE '!' OR details LIKE ? ESCAPE '!')
+            OR partner LIKE ? ESCAPE '!' OR details LIKE ? ESCAPE '!') {condition}
             ORDER BY name, accession, kind, f.rowid LIMIT 51 OFFSET ?""",
-            (kind, kind, term, term, term, term, offset)).fetchall()
+            (kind, kind, term, term, term, term, *categories, offset)).fetchall()
 
 
 def identity_links(drugbank_id):

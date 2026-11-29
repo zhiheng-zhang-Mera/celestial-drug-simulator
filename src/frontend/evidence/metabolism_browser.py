@@ -5,13 +5,19 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 from tkinter.scrolledtext import ScrolledText
 
 from src.application.contracts.simulation import TaskState
-from src.application.services.metabolism import KINDS, SOURCES, TABLES, find, import_xml, inspect_record, joint_profile, review, activate, versions
+from src.application.services.metabolism import VIEWS, KINDS, SOURCES, TABLES, find, import_xml, inspect_record, joint_profile, review, activate, versions
 from src.application.tasks.manager import TaskManager
 
 
 def open_metabolism(parent):
     win = tk.Toplevel(parent)
     win.title('药理与代谢知识')
+    view = tk.StringVar(win, value='知识浏览')
+    tasks = ttk.Frame(win)
+    tasks.pack(fill='x')
+    for label in VIEWS:
+        ttk.Radiobutton(tasks, text=label, variable=view, value=label,
+                        command=lambda: (kind.set(''), page(0))).pack(side='left')
     bar = ttk.Frame(win)
     bar.pack(fill='x')
     query, kind, provider = (tk.StringVar(win) for _ in range(3))
@@ -82,7 +88,7 @@ def open_metabolism(parent):
         widget.pack(side='left')
     ttk.Label(footer, textvariable=status).pack(side='left')
     def page(offset):
-        token = search_job.submit((query.get(), kind.get(), offset))
+        token = search_job.submit((query.get(), kind.get(), offset, view.get()))
         status.set('正在检索本机索引…')
         def collect():
             task = search_job.current()
