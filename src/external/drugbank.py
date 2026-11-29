@@ -85,4 +85,3 @@ def xml_records(stream, root_name, item_name, convert):
                 if len(stack) == 2:
                     stack[0].remove(node)
             stack.pop()
-

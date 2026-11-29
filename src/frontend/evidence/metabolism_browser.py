@@ -18,6 +18,7 @@ def open_metabolism(parent):
     provider.set('DrugBank')
     ttk.Combobox(bar, values=tuple(SOURCES), textvariable=provider, state='readonly', width=12).pack(side='left')
     job = TaskManager(import_xml)
+    search_job = TaskManager(lambda request: find(*request))
     position = 0
     records = []
     status = tk.StringVar(win)
@@ -40,7 +41,7 @@ def open_metabolism(parent):
             status.set('原索引已保留。')
         elif task.result:
             page(0)
-            status.set(f'已导入 {task.result} 条来源记录。')
+            win.title(f'药理与代谢知识 · 最近导入 {task.result} 条来源记录')
 
     importer = ttk.Button(bar, text='导入 XML', command=load)
     importer.pack(side='left')
@@ -60,8 +61,23 @@ def open_metabolism(parent):
         widget.pack(side='left')
     ttk.Label(footer, textvariable=status).pack(side='left')
     def page(offset):
+        token = search_job.submit((query.get(), kind.get(), offset))
+        status.set('正在检索本机索引…')
+        def collect():
+            task = search_job.current()
+            if task.identity != token:
+                return
+            if task.state == TaskState.FAILED:
+                status.set(f'查询失败：{task.error.message}')
+            elif task.state == TaskState.COMPLETED:
+                display(offset, *task.result)
+            elif task.state != TaskState.CANCELLED:
+                win.after(100, collect)
+        win.after(50, collect)
+
+    def display(offset, matches, more):
         nonlocal position, records
-        records, more = find(query.get(), kind.get(), offset)
+        records = matches
         position = offset
         listing.delete(0, 'end')
         detail.delete('1.0', 'end')
@@ -77,4 +93,3 @@ def open_metabolism(parent):
             detail.insert('end', json.dumps(inspect_record(records[listing.curselection()[0]]), ensure_ascii=False, indent=2))
     listing.bind('<<ListboxSelect>>', select)
     page(0)
-
