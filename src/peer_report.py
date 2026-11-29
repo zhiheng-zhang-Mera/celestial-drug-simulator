@@ -26,6 +26,9 @@ def render(title, tags, notes, saved, revision, report):
     lines.append(report.get('explanation') or '历史报告未记录总体解释。')
     for scope in (report.get('research_task') or {}).get('source_scopes', []):
         lines.append(f"{scope['title']} · {scope.get('citation') or '引用未注明'}")
+        if scope.get('risk') and scope['risk'] != '未分类':
+            fields = scope.get('fields') or {}
+            lines.append(f"风险类别：{scope['risk']} · 适用条件：{fields.get('局限与适用范围') or '未记录'} · 证据质量：{scope.get('quality') or '未评估'} · 不确定性：{scope.get('parameter_uncertainty') or '未知'}")
     lines.extend(['', '敏感性、不确定性与外部比较'])
     for row in report.get('sensitivity', []):
         ranked = [f for f in row['factors'] if f['max_absolute_change_mg_l'] is not None]
