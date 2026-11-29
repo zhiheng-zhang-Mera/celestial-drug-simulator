@@ -5,7 +5,7 @@ from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
 from src.application.contracts.simulation import TaskState
-from src.application.services.metabolism import KINDS, SOURCES, find, import_xml, inspect_record, activate, versions
+from src.application.services.metabolism import KINDS, SOURCES, TABLES, find, import_xml, inspect_record, activate, versions
 from src.application.tasks.manager import TaskManager
 
 
@@ -23,7 +23,7 @@ def open_metabolism(parent):
     records = []
     status = tk.StringVar(win)
     def load():
-        path = filedialog.askopenfilename(parent=win, title='选择本机数据库导出文件', filetypes=[('SMPDB CSV', '*.csv')] if provider.get() == 'SMPDB' else [('XML', '*.xml')])
+        path = filedialog.askopenfilename(parent=win, title='选择本机数据库导出文件', filetypes=[(provider.get(), TABLES[provider.get()][1])] if provider.get() in TABLES else [('XML', '*.xml')])
         if path:
             job.submit((provider.get(), path))
             importer.configure(state='disabled')

@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from src.backend.simulation.engine import load_catalog
 from hashlib import file_digest
+from src.external import reference_tables
 from src.external.smdb import serum_record
 from src.external.smpdb import pathway_rows
 from src.external.hmdb import metabolite_record
@@ -12,17 +13,27 @@ from src.shared.substance_profiles import resolve_name
 
 SOURCES = {'DrugBank': ('drugbank', 'drug', drug_record), 'HMDB': ('hmdb', 'metabolite', metabolite_record),
            'SMDB': ('hmdb', 'metabolite', serum_record), 'SMPDB': None}
-KINDS = ('药物身份', '药物相互作用', '药物与酶', '药物靶点', '转运蛋白', '生物转化', '通路', '代谢物身份', '参考浓度', '异常观察浓度', '代谢物关联蛋白', '通路成员')
+TABLES = {'SMPDB': (pathway_rows, '*.csv'), 'PubChem': (reference_tables.pubchem, '*.json'),
+          'UniProt': (reference_tables.uniprot, '*.tsv'), 'Rhea': (reference_tables.rhea, '*.tsv'),
+          'Reactome': (reference_tables.reactome, '*.txt'), 'KEGG': (reference_tables.kegg, '*.txt'),
+          'ChEBI': (reference_tables.chebi, '*.obo')}
+SOURCES.update(dict.fromkeys(TABLES))
+SOURCE_URL = {'DrugBank': 'https://go.drugbank.com/drugs/', 'HMDB': 'https://hmdb.ca/metabolites/',
+              'SMDB': 'https://serummetabolome.ca/metabolites/', 'SMPDB': 'https://smpdb.ca/view/',
+              'PubChem': 'https://pubchem.ncbi.nlm.nih.gov/compound/', 'UniProt': 'https://www.uniprot.org/uniprotkb/',
+              'Reactome': 'https://reactome.org/content/detail/', 'KEGG': 'https://www.kegg.jp/entry/',
+              'Rhea': 'https://www.rhea-db.org/rhea/', 'ChEBI': 'https://www.ebi.ac.uk/chebi/'}
+KINDS = ('药物身份', '药物相互作用', '药物与酶', '药物靶点', '转运蛋白', '生物转化', '通路', '代谢物身份', '参考浓度', '异常观察浓度', '代谢物关联蛋白', '通路成员', '化学实体', '蛋白质', '编码基因', '反应')
 
 
 def import_xml(request):
     provider, filename = request
     path = Path(filename)
     with path.open('rb') as stream:
-        if provider == 'SMPDB':
+        if provider in TABLES:
             digest = file_digest(stream, 'sha256')
             stream.seek(0)
-            return replace(provider, path.name, pathway_rows(stream), digest)
+            return replace(provider, path.name, TABLES[provider][0](stream), digest)
         reader = DigestReader(stream)
         rows = xml_records(reader, *SOURCES[provider])
         return replace(provider, path.name, rows, reader.digest)
@@ -44,12 +55,7 @@ def find(query, kind='', offset=0):
 def inspect_record(record):
     provider, accession = record['来源'], record['标识']
     result = dict(record)
-    result['来源页面'] = ('https://go.drugbank.com/drugs/' if provider == 'DrugBank'
-                          else 'https://hmdb.ca/metabolites/') + accession
-    if provider == 'SMPDB':
-        result['来源页面'] = 'https://smpdb.ca/view/' + accession
-    elif provider == 'SMDB':
-        result['来源页面'] = 'https://serummetabolome.ca/metabolites/' + accession
+    result['来源页面'] = SOURCE_URL[provider] + accession
     result['两步关系网络（最多80条）'] = neighbors(f'{provider}:{accession}')
     details = record['资料']
     if record['资料类别'] == '药物相互作用':
