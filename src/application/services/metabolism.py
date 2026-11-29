@@ -4,7 +4,7 @@ from pathlib import Path
 from src.backend.simulation.engine import load_catalog
 from src.external.hmdb import metabolite_record
 from src.external.drugbank import DigestReader, drug_record, xml_records
-from src.infrastructure.persistence.metabolism_index import identity_links, replace, search
+from src.infrastructure.persistence.metabolism_index import activate, identity_links, replace, search, versions
 from src.shared.substance_profiles import resolve_name
 
 SOURCES = {'DrugBank': ('drugbank', 'drug', drug_record), 'HMDB': ('hmdb', 'metabolite', metabolite_record)}

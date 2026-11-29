@@ -5,7 +5,7 @@ from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
 from src.application.contracts.simulation import TaskState
-from src.application.services.metabolism import KINDS, SOURCES, find, import_xml, inspect_record
+from src.application.services.metabolism import KINDS, SOURCES, find, import_xml, inspect_record, activate, versions
 from src.application.tasks.manager import TaskManager
 
 
@@ -49,6 +49,23 @@ def open_metabolism(parent):
     ttk.Combobox(bar, textvariable=kind, values=('', *KINDS), state='readonly', width=16).pack(side='left')
     ttk.Button(bar, text='查询', command=lambda: page(0)).pack(side='left')
     ttk.Label(win, text='按名称、标识或样本查询；两个 DrugBank 标识用 + 连接可查询药物对。').pack(anchor='w')
+    def manage():
+        dialog = tk.Toplevel(win)
+        dialog.title('本地知识快照')
+        snapshots = versions()
+        choices = tk.Listbox(dialog, width=110)
+        choices.pack(fill='both', expand=True)
+        for source, digest, filename, stamp, active in snapshots:
+            choices.insert('end', f"{'当前' if active else '历史'} · {source} · {filename} · {stamp} · {digest[:16]}")
+        def restore():
+            if choices.curselection():
+                source, digest, _, _, active = snapshots[choices.curselection()[0]]
+                if not active and messagebox.askyesno('切换快照', f'启用 {source} 的 {digest[:16]}？', parent=dialog):
+                    activate(source, digest)
+                    dialog.destroy()
+                    page(0)
+        ttk.Button(dialog, text='启用所选历史版本', command=restore).pack()
+    ttk.Button(bar, text='来源版本', command=manage).pack(side='left')
     listing = tk.Listbox(win, width=90, height=12, exportselection=False)
     listing.pack(fill='both', expand=True)
     detail = ScrolledText(win, width=90, height=16, wrap='word')

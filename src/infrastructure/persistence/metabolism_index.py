@@ -12,17 +12,56 @@ def connect():
     path = research_database().with_name('metabolism.sqlite')
     path.parent.mkdir(exist_ok=True)
     db = sqlite3.connect(path)
+    db.execute("PRAGMA journal_mode=WAL")
     db.executescript("""
         CREATE TABLE IF NOT EXISTS imports(provider TEXT PRIMARY KEY, filename TEXT, digest TEXT, imported TEXT);
         CREATE TABLE IF NOT EXISTS facts(provider TEXT, accession TEXT, name TEXT, kind TEXT, partner TEXT, details TEXT, version TEXT);
         CREATE INDEX IF NOT EXISTS fact_identity ON facts(provider,accession);
+        CREATE TABLE IF NOT EXISTS snapshots(provider TEXT, digest TEXT, filename TEXT, imported TEXT,
+            PRIMARY KEY(provider,digest));
+        CREATE TABLE IF NOT EXISTS archived_facts AS SELECT *, CAST(NULL AS TEXT) AS digest FROM facts WHERE 0;
+        CREATE INDEX IF NOT EXISTS archived_version ON archived_facts(provider,digest);
+        CREATE INDEX IF NOT EXISTS fact_name ON facts(name COLLATE NOCASE);
         CREATE INDEX IF NOT EXISTS fact_partner ON facts(partner);
     """)
     return db
 
 
+def archive_current(db, provider):
+    current = db.execute('SELECT digest,filename,imported FROM imports WHERE provider=?', (provider,)).fetchone()
+    if current:
+        added = db.execute('INSERT OR IGNORE INTO snapshots VALUES(?,?,?,?)', (provider, *current))
+        if added.rowcount:
+            db.execute('INSERT INTO archived_facts SELECT facts.*, ? FROM facts WHERE provider=?',
+                       (current[0], provider))
+
+
+def versions():
+    with closing(connect()) as db:
+        return db.execute("""SELECT provider,digest,filename,imported,1 FROM imports
+            UNION ALL SELECT s.provider,s.digest,s.filename,s.imported,0 FROM snapshots s
+            WHERE NOT EXISTS(SELECT 1 FROM imports i WHERE i.provider=s.provider AND i.digest=s.digest)
+            ORDER BY 1,5 DESC,4 DESC""").fetchall()
+
+
+def activate(provider, digest):
+    with closing(connect()) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        saved = db.execute('SELECT filename,imported FROM snapshots WHERE provider=? AND digest=?',
+                           (provider, digest)).fetchone()
+        if saved is None:
+            raise ValueError('所选版本没有本机快照。')
+        archive_current(db, provider)
+        db.execute('DELETE FROM facts WHERE provider=?', (provider,))
+        db.execute("""INSERT INTO facts SELECT provider,accession,name,kind,partner,details,version
+            FROM archived_facts WHERE provider=? AND digest=?""", (provider, digest))
+        db.execute('INSERT OR REPLACE INTO imports VALUES(?,?,?,?)', (provider, saved[0], digest, saved[1]))
+
+
 def replace(provider, filename, rows, digest):
     with closing(connect()) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        archive_current(db, provider)
         db.execute('DELETE FROM facts WHERE provider=?', (provider,))
         count = 0
         for accession, name, kind, partner, details, version in rows:
