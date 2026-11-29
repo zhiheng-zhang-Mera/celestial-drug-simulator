@@ -1,0 +1,79 @@
+"""Browse the imported research knowledge separately from simulation output."""
+import json
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+from tkinter.scrolledtext import ScrolledText
+
+from src.application.contracts.simulation import TaskState
+from src.application.services.metabolism import KINDS, SOURCES, find, import_xml
+from src.application.tasks.manager import TaskManager
+
+
+def open_metabolism(parent):
+    win = tk.Toplevel(parent)
+    win.title('药理与代谢知识')
+    bar = ttk.Frame(win)
+    bar.pack(fill='x')
+    query, kind, provider = (tk.StringVar(win) for _ in range(3))
+    provider.set('DrugBank')
+    ttk.Combobox(bar, values=tuple(SOURCES), textvariable=provider, state='readonly', width=12).pack(side='left')
+    job = TaskManager(import_xml)
+    position = 0
+    records = []
+    status = tk.StringVar(win)
+    def load():
+        path = filedialog.askopenfilename(parent=win, title='选择本机数据库导出文件', filetypes=[('XML', '*.xml')])
+        if path:
+            job.submit((provider.get(), path))
+            importer.configure(state='disabled')
+            status.set('正在建立本机索引…')
+            win.after(150, poll)
+
+    def poll():
+        task = job.current()
+        if task.state in (TaskState.CREATED, TaskState.RUNNING, TaskState.QUEUED):
+            win.after(150, poll)
+            return
+        importer.configure(state='normal')
+        if task.error:
+            messagebox.showerror('导入失败', task.error.message, parent=win)
+            status.set('原索引已保留。')
+        elif task.result:
+            page(0)
+            status.set(f'已导入 {task.result} 条来源记录。')
+
+    importer = ttk.Button(bar, text='导入 XML', command=load)
+    importer.pack(side='left')
+    ttk.Entry(bar, textvariable=query, width=30).pack(side='left')
+    ttk.Combobox(bar, textvariable=kind, values=('', *KINDS), state='readonly', width=16).pack(side='left')
+    ttk.Button(bar, text='查询', command=lambda: page(0)).pack(side='left')
+    listing = tk.Listbox(win, width=90, height=12, exportselection=False)
+    listing.pack(fill='both', expand=True)
+    detail = ScrolledText(win, width=90, height=16, wrap='word')
+    detail.pack(fill='both', expand=True)
+    footer = ttk.Frame(win)
+    footer.pack(fill='x')
+    prev = ttk.Button(footer, text='上一页', command=lambda: page(max(0, position-50)))
+    nxt = ttk.Button(footer, text='下一页', command=lambda: page(position+50))
+    for widget in (prev, nxt):
+        widget.pack(side='left')
+    ttk.Label(footer, textvariable=status).pack(side='left')
+    def page(offset):
+        nonlocal position, records
+        records, more = find(query.get(), kind.get(), offset)
+        position = offset
+        listing.delete(0, 'end')
+        detail.delete('1.0', 'end')
+        for row in records:
+            listing.insert('end', f"{row['来源']} · {row['标识']} · {row['名称']} · {row['资料类别']} {row['关联标识']}")
+        prev.configure(state='normal' if offset else 'disabled')
+        nxt.configure(state='normal' if more else 'disabled')
+        status.set(f'第 {offset//50+1} 页，{len(records)} 条。' if records else '暂无匹配记录。可导入来源 XML 或调整查询。')
+
+    def select(_):
+        if listing.curselection():
+            detail.delete('1.0', 'end')
+            detail.insert('end', json.dumps(records[listing.curselection()[0]], ensure_ascii=False, indent=2))
+    listing.bind('<<ListboxSelect>>', select)
+    page(0)
+
