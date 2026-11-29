@@ -18,6 +18,7 @@ from src.frontend.substances.substance_catalog import open_catalog
 from src.frontend.physiology.subject_profiles import open_profiles
 from src.frontend.reports.data_exchange import import_report
 from src.frontend.evidence.knowledge_browser import open_knowledge
+from src.frontend.evidence.metabolism_browser import open_metabolism
 from src.frontend.evidence.domain_browser import open_domains
 from src.frontend.settings.privacy import open_privacy
 
@@ -48,6 +49,7 @@ class Workspace(ttk.Frame):
         exchange.pack(fill='x')
         ttk.Button(exchange, text='导入报告中的方案', command=lambda: import_report(self, regimen, navigate)).pack(side='left')
         ttk.Button(exchange, text='隐私与备份', command=lambda: open_privacy(self, connect)).pack(side='left')
+        ttk.Button(exchange, text='药理与代谢知识', command=lambda: open_metabolism(self)).pack(side='left')
         ttk.Button(exchange, text='领域覆盖', command=lambda: open_domains(self, catalog)).pack(side='left')
         ttk.Button(exchange, text='知识检索与收藏', command=lambda: open_knowledge(self, connect, catalog)).pack(side='left')
         ttk.Label(self, text='最近研究问题（双击继续）').pack(anchor='w', pady=(14, 2))

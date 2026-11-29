@@ -29,6 +29,30 @@ def drug_record(node):
                 '描述': interaction.findtext('description'), '类型': interaction.findtext('type'),
                 '严重程度': interaction.findtext('severity'), '证据等级': interaction.findtext('evidence-level')}
 
+    for section, tag, kind in (('enzymes', 'enzyme', '药物与酶'), ('targets', 'target', '药物靶点'),
+                               ('transporters', 'transporter', '转运蛋白')):
+        for entity in node.findall(f'{section}/{tag}'):
+            protein = entity.find('polypeptide')
+            accession = protein.get('id') if protein is not None else None
+            yield key, name, kind, accession or entity.findtext('id') or '', {
+                '名称': entity.findtext('name'), '物种': entity.findtext('organism'),
+                '作用': fields(entity, 'actions/action'), '已知药理作用': entity.findtext('known-action'),
+                '文献': fields(entity, 'references/articles/article/pubmed-id')}
+    for reaction in node.findall('reactions/reaction'):
+        substrate = reaction.find('left-element')
+        product = reaction.find('right-element')
+        if substrate is None or product is None:
+            continue
+        yield key, name, '生物转化', product.findtext('drugbank-id') or '', {
+            '底物': substrate.findtext('name'), '底物标识': substrate.findtext('drugbank-id'),
+            '产物': product.findtext('name'), '产物标识': product.findtext('drugbank-id'),
+            '酶': [dict(名称=e.findtext('name'), UniProt=e.findtext('uniprot-id') or e.findtext('uniprot_id'))
+                  for e in reaction.findall('enzymes/enzyme')], '顺序': reaction.findtext('sequence')}
+    for pathway in node.findall('pathways/pathway'):
+        yield key, name, '通路', pathway.findtext('smpdb-id') or '', {
+            '名称': pathway.findtext('name'), '类别': pathway.findtext('category'),
+            '药物': fields(pathway, 'drugs/drug/drugbank-id'), '酶': fields(pathway, 'enzymes/uniprot-id')}
+
 
 class DigestReader:
     def __init__(self, stream):

@@ -6,7 +6,7 @@ from src.infrastructure.persistence.metabolism_index import replace, search
 from src.shared.substance_profiles import resolve_name
 
 SOURCES = {'DrugBank': ('drugbank', 'drug', drug_record)}
-KINDS = ('药物身份', '药物相互作用')
+KINDS = ('药物身份', '药物相互作用', '药物与酶', '药物靶点', '转运蛋白', '生物转化', '通路')
 
 
 def import_xml(request):
