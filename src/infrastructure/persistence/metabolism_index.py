@@ -16,6 +16,9 @@ def connect():
     db.executescript("""
         CREATE TABLE IF NOT EXISTS imports(provider TEXT PRIMARY KEY, filename TEXT, digest TEXT, imported TEXT);
         CREATE TABLE IF NOT EXISTS facts(provider TEXT, accession TEXT, name TEXT, kind TEXT, partner TEXT, details TEXT, version TEXT);
+        CREATE TABLE IF NOT EXISTS edges(provider TEXT, accession TEXT, subject TEXT, predicate TEXT, object TEXT, fact_id INTEGER);
+        CREATE INDEX IF NOT EXISTS edges_from ON edges(subject);
+        CREATE INDEX IF NOT EXISTS edges_to ON edges(object);
         CREATE INDEX IF NOT EXISTS fact_identity ON facts(provider,accession);
         CREATE TABLE IF NOT EXISTS snapshots(provider TEXT, digest TEXT, filename TEXT, imported TEXT,
             PRIMARY KEY(provider,digest));
@@ -44,6 +47,15 @@ def versions():
             ORDER BY 1,5 DESC,4 DESC""").fetchall()
 
 
+def rebuild_edges(db, provider):
+    from src.knowledge.relationships import assertions
+    db.execute('DELETE FROM edges WHERE provider=?', (provider,))
+    for rowid, accession, kind, partner, raw in db.execute(
+            'SELECT rowid,accession,kind,partner,details FROM facts WHERE provider=?', (provider,)):
+        for subject, predicate, target in assertions(provider, accession, kind, partner, json.loads(raw)):
+            db.execute('INSERT INTO edges VALUES(?,?,?,?,?,?)', (provider, accession, subject, predicate, target, rowid))
+
+
 def activate(provider, digest):
     with closing(connect()) as db, db:
         db.execute('BEGIN IMMEDIATE')
@@ -55,6 +67,7 @@ def activate(provider, digest):
         db.execute('DELETE FROM facts WHERE provider=?', (provider,))
         db.execute("""INSERT INTO facts SELECT provider,accession,name,kind,partner,details,version
             FROM archived_facts WHERE provider=? AND digest=?""", (provider, digest))
+        rebuild_edges(db, provider)
         db.execute('INSERT OR REPLACE INTO imports VALUES(?,?,?,?)', (provider, saved[0], digest, saved[1]))
 
 
@@ -70,6 +83,7 @@ def replace(provider, filename, rows, digest):
             count += 1
         if not count:
             raise ValueError('没有识别到有效条目，原索引已保留。')
+        rebuild_edges(db, provider)
         db.execute('INSERT OR REPLACE INTO imports VALUES(?,?,?,?)',
                    (provider, filename, digest.hexdigest(), datetime.now(timezone.utc).isoformat()))
     return count
@@ -108,3 +122,29 @@ def drugbank_link(accession):
         row = db.execute("SELECT partner FROM facts WHERE provider='HMDB' AND accession=? AND kind='代谢物身份'",
                          (accession,)).fetchone()
         return row[0] if row else None
+
+def neighbors(seed, depth=2, limit=80):
+    with closing(connect()) as db:
+        db.execute('BEGIN')
+        frontier, seen, output = [seed], {seed}, []
+        used = set()
+        for distance in range(1, min(max(depth, 1), 4) + 1):
+            next_nodes = []
+            for node in frontier:
+                for row in db.execute("""SELECT e.subject,e.predicate,e.object,e.provider,e.accession,
+                        i.digest,f.version,e.fact_id FROM edges e JOIN imports i USING(provider)
+                        JOIN facts f ON f.rowid=e.fact_id WHERE e.subject=? OR e.object=?
+                        ORDER BY e.rowid LIMIT ?""", (node, node, limit + 1)):
+                    if row in used:
+                        continue
+                    used.add(row)
+                    output.append(dict(zip(('主体','关系','客体','来源','原记录','快照','版本','索引行'), row),
+                                       距离=distance))
+                    if len(output) >= limit:
+                        return output
+                    for endpoint in (row[0], row[2]):
+                        if endpoint not in seen:
+                            seen.add(endpoint)
+                            next_nodes.append(endpoint)
+            frontier = next_nodes
+        return output

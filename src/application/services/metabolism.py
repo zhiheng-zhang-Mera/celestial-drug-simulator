@@ -7,7 +7,7 @@ from src.external.smdb import serum_record
 from src.external.smpdb import pathway_rows
 from src.external.hmdb import metabolite_record
 from src.external.drugbank import DigestReader, drug_record, xml_records
-from src.infrastructure.persistence.metabolism_index import activate, identity_links, replace, search, versions
+from src.infrastructure.persistence.metabolism_index import activate, identity_links, neighbors, replace, search, versions
 from src.shared.substance_profiles import resolve_name
 
 SOURCES = {'DrugBank': ('drugbank', 'drug', drug_record), 'HMDB': ('hmdb', 'metabolite', metabolite_record),
@@ -50,6 +50,7 @@ def inspect_record(record):
         result['来源页面'] = 'https://smpdb.ca/view/' + accession
     elif provider == 'SMDB':
         result['来源页面'] = 'https://serummetabolome.ca/metabolites/' + accession
+    result['两步关系网络（最多80条）'] = neighbors(f'{provider}:{accession}')
     details = record['资料']
     if record['资料类别'] == '药物相互作用':
         catalog = load_catalog()
