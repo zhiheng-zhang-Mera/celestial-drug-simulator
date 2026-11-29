@@ -1,0 +1,13 @@
+{
+  "id": "exposure-interactions",
+  "name": "药物暴露与相互作用",
+  "question": "查看目录中已有的人体联用研究记录及其适用条件。",
+  "shared_capabilities": ["研究任务", "方案时间线", "来源复核", "报告快照"],
+  "mechanisms": ["药物处置与暴露变化"],
+  "required_context": ["原研究人群", "给药途径", "制剂", "采样窗口"],
+  "endpoints": ["研究所报 AUC 比率"],
+  "evidence_ids": ["fluconazole-midazolam-day1"],
+  "limits": ["仅展示来源研究，尚无当前方案的联用预测模型。"],
+  "validation": "需对照独立研究核实条件与观察值；未开展领域级独立验证。",
+  "overlap": ["肝肾功能与药物处置"]
+}

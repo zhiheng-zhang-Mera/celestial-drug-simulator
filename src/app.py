@@ -136,8 +136,10 @@ def build(window):
         data_var.set('在线查询就绪 · 仅发送药名' if online else '离线资料 · 使用本地缓存与来源事实')
 
     catalog = load_catalog()
-    for identity in ('estradiol', 'bicalutamide'):
-        catalog['compounds'].setdefault(identity, {})
+    from src.pharmacopoeia import load_entries
+    for entry in load_entries(include_cache=False):
+        if entry.get('has_profile'):
+            catalog['compounds'].setdefault(entry['identity'], {})
     regimen = RegimenWorkspace(regimen_host, nav, on_data_state=data_state)
     body = AnatomyWorkspace(body_host, catalog, regimen.selected_item, lambda: regimen.context,
                             regimen.open_context, regimen.open_sources,
