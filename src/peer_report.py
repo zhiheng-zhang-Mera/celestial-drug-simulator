@@ -26,6 +26,7 @@ def render(title, tags, notes, saved, revision, report):
     lines.append(report.get('explanation') or '历史报告未记录总体解释。')
     for scope in (report.get('research_task') or {}).get('source_scopes', []):
         lines.append(f"{scope['title']} · {scope.get('citation') or '引用未注明'}")
+        lines.append(f"数据治理：{scope.get('data_state') or '未登记'} · 结论治理：{scope.get('conclusion_state') or '未登记'}")
         if scope.get('risk') and scope['risk'] != '未分类':
             fields = scope.get('fields') or {}
             lines.append(f"风险类别：{scope['risk']} · 适用条件：{fields.get('局限与适用范围') or '未记录'} · 证据质量：{scope.get('quality') or '未评估'} · 不确定性：{scope.get('parameter_uncertainty') or '未知'}")
