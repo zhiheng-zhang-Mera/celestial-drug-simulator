@@ -18,3 +18,5 @@
 - DrugBank 发布页列出 5.1.22，并标注学术数据下载暂停。当前仅确认本地已授权 XML 的接入路径。[发布页](https://go.drugbank.com/releases/latest)
 - SMDB 官方说明其为 HMDB 集成的血清视图，商业使用和再分发需取得明确许可。后续跨库印证应保留这一共同来源关系。[官方说明](https://serummetabolome.ca/)
 - 本次访问 HMDB 和 SMPDB 下载页返回 403。记录为本次访问未成功，下载可用性与具体数据包授权仍需分别核对。[HMDB](https://hmdb.ca/downloads) · [SMPDB](https://smpdb.ca/downloads)
+
+用户已豁免 Phase 0 运行验收作为后续开发的前置条件。本轮仅执行开发工作，上述运行项保留为未验证。
