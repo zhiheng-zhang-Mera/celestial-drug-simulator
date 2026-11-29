@@ -1,6 +1,7 @@
 """Import and inspect source records without admitting them as model parameters."""
 import json
 from pathlib import Path
+from src.backend.simulation.engine import load_catalog
 from src.external.hmdb import metabolite_record
 from src.external.drugbank import DigestReader, drug_record, xml_records
 from src.infrastructure.persistence.metabolism_index import identity_links, replace, search
@@ -38,6 +39,23 @@ def inspect_record(record):
     result['来源页面'] = ('https://go.drugbank.com/drugs/' if provider == 'DrugBank'
                           else 'https://hmdb.ca/metabolites/') + accession
     details = record['资料']
+    if record['资料类别'] == '药物相互作用':
+        catalog = load_catalog()
+        sources = {source['id']: source for source in catalog['sources']}
+        def local_id(name):
+            match = resolve_name(name)
+            if match:
+                return match
+            normalized = str(name or '').strip().casefold()
+            return normalized if normalized in catalog['compounds'] else None
+        pair = {local_id(record['名称']), local_id(details.get('对方名称'))}
+        matches = [entry for entry in catalog['interactions'] if None not in pair and
+                   {entry['perpetrator'], entry['victim']} == pair]
+        result['本地标签药物对参照'] = [
+            {'研究': entry, '来源': sources.get(entry['source_id']), '快照': catalog['snapshot_id']}
+            for entry in matches]
+        result['药物对核对范围'] = ('同一药物对的原研究，需对照方向、人群、途径及终点。'
+                              if matches else '本地标签目录未找到可精确匹配的研究。')
     drug_id = accession if provider == 'DrugBank' else details.get('DrugBank')
     if provider == 'HMDB' and not drug_id:
         # Resolve a measurement through the identity record from the same HMDB card.

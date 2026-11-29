@@ -17,8 +17,10 @@ def drug_record(node):
     structures = {x.findtext('kind'): x.findtext('value') for x in node.findall('calculated-properties/property')
                   if x.findtext('kind') in ('InChI', 'InChIKey', 'SMILES')}
     details = {'通用名': name, '商品名': brands, '同义名': fields(node, 'synonyms/synonym'),
-               '活性成分记录': key, '药物类别': fields(node, 'categories/category/category'),
-               '产品成分标签': fields(node, 'products/product/ingredients'),
+               '药物实体标识': key, '药物类别': fields(node, 'categories/category/category'),
+               '产品制剂': [{'名称': product.findtext('name'), '剂型': product.findtext('dosage-form'),
+                         '规格': product.findtext('strength'), '途径': product.findtext('route')}
+                        for product in node.findall('products/product')],
                '结构': structures, '数据库标识': ids, '机制': node.findtext('mechanism-of-action')}
     yield key, name, '药物身份', '', details
     for interaction in node.findall('drug-interactions/drug-interaction'):
