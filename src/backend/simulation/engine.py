@@ -6,6 +6,7 @@ from pathlib import Path
 import json
 import math
 from src.backend.pharmacokinetics.exposure import Regimen, concentration
+from src.backend.pharmacokinetics.compartment import Model, trajectory
 from src.backend.physiology.context import normalize_context
 from src.backend.pharmacokinetics.model_description import PARAMETERS, model_description
 from src.backend.pharmacokinetics.model_scope import assess

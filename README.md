@@ -1543,3 +1543,15 @@ L3 orthogonal independent validation
 - 细粒度模块与验证规则：[`docs/decomposed-modules-and-validation-forest.md`](./docs/decomposed-modules-and-validation-forest.md)
 - 森林契约：[`contracts/validation-forest.schema.json`](./contracts/validation-forest.schema.json)
 - 合成连通示例：[`examples/synthetic/validation-forest.example.json`](./examples/synthetic/validation-forest.example.json)
+## 日常记录与假设 PK 工作台
+
+顶栏可切换日常记录与研究工作台（Alt+M）。日常页支持方案录入、已服用和漏服记录、检测值及每天固定时间的 Butler 提醒。提醒文件位于 `%LOCALAPPDATA%\Celestial\shared\regimen_schedule.json`，含用户选择共享的物质标识、名称及本地时间。Butler 回调使用 `python -m src.app --log-dose <compound_id> <ISO-8601 timestamp with UTC offset>`。新建的日常方案、检测、基因上下文及剂量记录在本地 SQLite 中使用 Windows 当前用户 DPAPI 加密。既有研究资料保留其原存储格式。
+
+研究页可载入假设参数 JSON。相同配置也可通过 `python -m src.app --batch-simulate config.json --out output` 执行。例如：
+
+```json
+{"model":{"dose_mg":10,"volume_l":10,"clearance_l_h":1,"absorption_h":1,"peripheral_l":12,"exchange_l_h":0.4},"subjects":50,"hours":24,"seed":1}
+```
+
+输出包含小时采样轨迹、分位数、局部 AUC 弹性、参数 SHA-256、SVG 与 SBML。模型可设置零级输入时长、线性或 Michaelis–Menten 消除。队列使用假设的清除率与容积分布。结果没有经过临床验证，不可用于个体剂量或服药间隔决策。
+在同一配置中可增加 `"sweep":{"clearance_l_h":[0.5,1,2],"exchange_l_h":[0,0.4]}` 生成各组合的独立目录和汇总，或用 `"reference_csv":"reference.csv"` 比较外部参照。CSV 列为 `time_h,concentration_mg_l`，时间应在模拟区间内，单位必须一致。报告记录小时采样峰值、达峰时间、区间 AUC、逐点残差及 RMSE；外部文件的药物、样本来源及实验条件须由研究者核实。

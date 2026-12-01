@@ -53,3 +53,9 @@ class SegmentedNav(tk.Frame):
 
     def current(self):
         return self._current
+from enum import Enum
+
+
+class DashboardMode(str, Enum):
+    DAILY = "daily"
+    RESEARCH = "research"

@@ -9,6 +9,7 @@ def connect():
     path.parent.mkdir(exist_ok=True)
     db = sqlite3.connect(path)
     try:
+        db.execute("PRAGMA journal_mode=WAL")
         initialize(db)
     except BaseException:
         db.close()
@@ -24,18 +25,24 @@ def remember_report(path):
 
 def initialize(db):
     """Adopt unversioned research databases without rewriting existing records."""
-    if db.execute('PRAGMA user_version').fetchone()[0] == 1:
+    if db.execute('PRAGMA user_version').fetchone()[0] == 2:
         return
     with db:
         db.execute('BEGIN IMMEDIATE')
         version = db.execute('PRAGMA user_version').fetchone()[0]
-        if version > 1:
+        if version > 2:
             raise sqlite3.DatabaseError('此研究数据库来自较新版本，请使用对应版本打开。')
         if version == 0:
             db.execute('CREATE TABLE IF NOT EXISTS report_files (path TEXT PRIMARY KEY, saved TEXT NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS research_migrations (version INTEGER PRIMARY KEY, applied TEXT NOT NULL)')
             db.execute('INSERT OR IGNORE INTO research_migrations VALUES (1,CURRENT_TIMESTAMP)')
-            db.execute('PRAGMA user_version = 1')
+        if version < 2:
+            db.execute("CREATE TABLE dashboard_state (key TEXT PRIMARY KEY, payload BLOB NOT NULL)")
+            db.execute("CREATE TABLE dose_logs (key TEXT PRIMARY KEY, payload BLOB NOT NULL)")
+            for table in ("biomarker_logs", "research_runs"):
+                db.execute(f"CREATE TABLE {table} (id INTEGER PRIMARY KEY, payload BLOB NOT NULL)")
+            db.execute("INSERT INTO research_migrations VALUES (2,CURRENT_TIMESTAMP)")
+            db.execute("PRAGMA user_version = 2")
 
 
 class ResearchSession:

@@ -150,13 +150,65 @@ def build(window):
     from src.frontend.home.workspace import Workspace
     workspace = Workspace(stack, regimen, nav.select, catalog)
     workspace.grid(row=0, column=0, sticky='nsew')
-    nav.select('workspace')
-    return dict(window=window, nav=nav, body=body, regimen=regimen,
+    from src import storage
+    from src.frontend.navigation import DashboardMode
+    from src.ui.daily_dashboard import DailyDashboard
+    from src.ui.research_workbench import research_controls
+
+    daily = DailyDashboard(stack, regimen, nav.select)
+    daily.grid(row=0, column=0, sticky='nsew')
+    research_controls(workspace)
+    modes = SegmentedNav(top, bg=palette['bgElevated'])
+    modes.pack(side='left', padx=12)
+    modes.add(DashboardMode.DAILY, '日常记录')
+    modes.add(DashboardMode.RESEARCH, '研究工作台')
+
+    def landing(key):
+        if key == 'workspace' and modes.current() == DashboardMode.DAILY:
+            daily.refresh()
+            daily.tkraise()
+        else:
+            show(key)
+
+    def switch(mode):
+        regimen.persist_daily = mode == DashboardMode.DAILY
+        prefix = "" if regimen.persist_daily else "research_"
+        regimen.rows = storage.load_state(prefix + "regimen", [])
+        regimen.context = storage.load_state(prefix + "context", {})
+        regimen.refresh()
+        storage.save_state('mode', mode.value)
+        nav.select('workspace', notify=False)
+        landing('workspace')
+
+    nav.on_change = landing
+    modes.on_change = switch
+    modes.select(DashboardMode(storage.load_state('mode', 'research')))
+    window.bind('<Alt-m>', lambda _: modes.select(
+        DashboardMode.DAILY if modes.current() == DashboardMode.RESEARCH else DashboardMode.RESEARCH))
+    return dict(window=window, nav=nav, modes=modes, daily=daily, body=body, regimen=regimen,
                 substance=substance_var, baseline=baseline_var, data=data_var)
 
 
 def main():
     global _INSTANCE_GUARD
+    if len(sys.argv) > 1:
+        import argparse
+        parser = argparse.ArgumentParser()
+        actions = parser.add_mutually_exclusive_group()
+        actions.add_argument('--log-dose', nargs=2, metavar=('COMPOUND_ID', 'TIMESTAMP'))
+        actions.add_argument('--batch-simulate', metavar='CONFIG')
+        parser.add_argument('--out')
+        args = parser.parse_args()
+        if args.log_dose:
+            from src.storage import log_dose
+            log_dose(*args.log_dose)
+            return
+        if args.batch_simulate:
+            if not args.out:
+                parser.error('--batch-simulate requires --out')
+            from src.backend.simulation.research_batch import batch
+            batch(Path(args.batch_simulate), Path(args.out))
+            return
     # Host-wide single instance: the guard must be held for the whole UI lifetime.
     _INSTANCE_GUARD = enforce_single_instance(
         'celestial-drug-simulator', 'simulator', window_title())
