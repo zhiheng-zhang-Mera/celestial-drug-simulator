@@ -1555,3 +1555,5 @@ L3 orthogonal independent validation
 
 输出包含小时采样轨迹、分位数、局部 AUC 弹性、参数 SHA-256、SVG 与 SBML。模型可设置零级输入时长、线性或 Michaelis–Menten 消除。队列使用假设的清除率与容积分布。结果没有经过临床验证，不可用于个体剂量或服药间隔决策。
 在同一配置中可增加 `"sweep":{"clearance_l_h":[0.5,1,2],"exchange_l_h":[0,0.4]}` 生成各组合的独立目录和汇总，或用 `"reference_csv":"reference.csv"` 比较外部参照。CSV 列为 `time_h,concentration_mg_l`，时间应在模拟区间内，单位必须一致。报告记录小时采样峰值、达峰时间、区间 AUC、逐点残差及 RMSE；外部文件的药物、样本来源及实验条件须由研究者核实。
+
+批处理配置可用 `"extra_formats": ["png", "parquet"]` 导出队列图和列式轨迹。PNG 需要 matplotlib，Parquet 需要 pyarrow。两者都是可选依赖。

@@ -14,9 +14,16 @@ from src.backend.simulation.sbml import write_sbml
 
 def batch(config, output):
     cfg = json.loads(Path(config).read_text(encoding="utf-8-sig"))
-    permitted = {"model", "hours", "subjects", "seed", "sweep", "reference_csv"}
+    permitted = {"model", "hours", "subjects", "seed", "sweep", "reference_csv", "extra_formats"}
     if not isinstance(cfg, dict) or set(cfg) - permitted:
         raise ValueError("Unknown configuration field")
+    formats = cfg.get("extra_formats", [])
+    if not isinstance(formats, list) or any(fmt not in ("png", "parquet") for fmt in formats):
+        raise ValueError("extra_formats accepts png and parquet")
+    from importlib.util import find_spec
+    for name, module in (("png", "matplotlib"), ("parquet", "pyarrow")):
+        if name in formats and find_spec(module) is None:
+            raise ValueError(f"Install {module} to export {name}")
     output = Path(output)
     reference = []
     if "reference_csv" in cfg:
@@ -96,5 +103,21 @@ def export_run(cfg, output, reference):
 <text x="5" y="58">{peak:.3g}</text><text x="5" y="79">mg/L</text>
 <text x="50" y="283">0</text><text x="510" y="283">{hours} hours</text></svg>"""
     (output / "cohort.svg").write_text(figure, encoding="utf-8")
+    if "png" in cfg.get("extra_formats", []):
+        from matplotlib.figure import Figure
+        figure = Figure(figsize=(7.5, 4.5), layout="constrained")
+        axes = figure.subplots()
+        times = range(len(values))
+        axes.fill_between(times, [b[0] for b in bands], [b[2] for b in bands], alpha=.25, label="5th–95th percentile")
+        axes.plot(times, [b[1] for b in bands], label="Median")
+        axes.set(xlabel="Time (h)", ylabel="Concentration (mg/L)", title="Illustrative synthetic cohort")
+        axes.legend()
+        figure.savefig(output / "cohort.png", dpi=180, metadata={"Description": digest})
+    if "parquet" in cfg.get("extra_formats", []):
+        import pyarrow as pa
+        from pyarrow import parquet
+        table = pa.table(dict(zip(columns, zip(*rows))))
+        table = table.replace_schema_metadata({"parameter_sha256": digest})
+        parquet.write_table(table, output / "trajectory.parquet")
     write_sbml(output / "model.sbml", model)
     return result
